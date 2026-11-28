@@ -57,11 +57,73 @@ def load_env(path=PROJECT / ".env"):
 
 load_env()
 
-RAW_CSV = PROJECT / "data" / "raw" / os.environ.get("RAW_DATA_FILE", "lending-club.csv")
-CLEAN_CSV = PROJECT / "data" / "processed" / "lending-club-clean.csv"
+RAW_CSV = PROJECT / "data" / "raw" / "diabetic_data.csv"
+IDS_MAPING_CSV = PROJECT / "data" / "raw" / "IDS_mapping.csv"
+CLEAN_CSV = PROJECT / "data" / "processed" / "diabetic_data.csv"
+CLEAN_CSV_TARGET = PROJECT / "data" / "processed" / "diabetic_data_target.csv"
 MODEL_FILE = PROJECT / "models" / "model.joblib"
 GENERATED = PROJECT / "reports" / "generated"
 
 SEED = 42
 TARGET = "loan_status"
 FEATURES = ["annual_inc", "dti", "fico_range_low", "revol_util", "open_acc"]
+
+# CATEGORIZE VARIABLES
+
+## NUMERIC
+NUMERIC = [
+    # "patient_nbr",
+    "admission_type_id",
+    "discharge_disposition_id",
+    "admission_source_id",
+    "time_in_hospital",
+    "num_lab_procedures",
+    "num_procedures",
+    "num_medications",
+    "number_outpatient",
+    "number_emergency",
+    "number_inpatient",
+    "number_diagnoses"
+]
+
+CATEGORICAL_DRUGS = [
+    "metformin",
+    "repaglinide",
+    "nateglinide",
+    "chlorpropamide",
+    "glimepiride",
+    "acetohexamide",
+    "glipizide",
+    "glyburide",
+    "tolbutamide",
+    "pioglitazone",
+    "rosiglitazone",
+    "acarbose",
+    "miglitol",
+    "troglitazone",
+    "tolazamide",
+    "examide",
+    "citoglipton",
+    "insulin",
+    "glyburide-metformin",
+    "glipizide-metformin",
+    "glimepiride-pioglitazone",
+    "metformin-rosiglitazone",
+    "metformin-pioglitazone",
+]
+
+CATEGORICAL_NON_DRUGS = [
+    "race",
+    "gender",
+    "age",
+    "weight",
+    "payer_code",
+    "medical_specialty",
+    "diag_1",
+    "diag_2",
+    "diag_3",
+    "max_glu_serum",
+    "A1Cresult",
+    "change",
+    "diabetesMed"
+]
