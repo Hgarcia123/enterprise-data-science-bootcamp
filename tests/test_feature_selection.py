@@ -9,60 +9,19 @@ import unittest
 
 import pandas as pd
 
-from src.feature_selection import chi_square_vs_target, cramers_v, cramers_v_matrix
-
-
-def rows_from_counts(counts, name):
-    """Build (x, y) from {(level, y_value): number of rows}, in a fixed order."""
-    xs, ys = [], []
-    for (level, target), n in counts.items():
-        xs += [level] * n
-        ys += [target] * n
-    index = pd.RangeIndex(len(xs), name="encounter_id")
-    return pd.Series(xs, index=index, name=name), pd.Series(ys, index=index, name="target")
-
-
-class TestCramersV(unittest.TestCase):
-    """Checks on `cramers_v`."""
-
-    def test_perfect_association(self):
-        """x fully determines y -> V = 1."""
-        x = pd.Series(["a", "a", "b", "b", "a", "b"])
-        y = pd.Series([1, 1, 0, 0, 1, 0])
-        self.assertAlmostEqual(cramers_v(x, y), 1.0)
-
-    def test_perfect_association_three_levels(self):
-        """3 x 3 one-to-one mapping -> V = 1."""
-        x = pd.Series(list("abcabcabc"))
-        y = pd.Series(list("xyzxyzxyz"))
-        self.assertAlmostEqual(cramers_v(x, y), 1.0)
-
-    def test_independence(self):
-        """Same target rate in every level -> V = 0."""
-        x, y = rows_from_counts({("a", 0): 90, ("a", 1): 10, ("b", 0): 90, ("b", 1): 10}, "x")
-        self.assertAlmostEqual(cramers_v(x, y), 0.0)
-
-    def test_close_to_zero(self):
-        """Slightly different rates -> small V (0.010 by hand: chi2 = 0.4, n = 4,000)."""
-        x, y = rows_from_counts(
-            {("a", 0): 1800, ("a", 1): 200, ("b", 0): 1790, ("b", 1): 210}, "x"
-        )
-        self.assertLess(cramers_v(x, y), 0.02)
-        self.assertGreater(cramers_v(x, y), 0.0)
-
-    def test_single_level(self):
-        """A constant variable has no measurable association -> 0."""
-        self.assertEqual(cramers_v(pd.Series(["a"] * 4), pd.Series([0, 1, 0, 1])), 0.0)
+from src.feature_selection import agreement_rate, chi_square_vs_target
 
 
 class TestChiSquareVsTarget(unittest.TestCase):
     """Checks on `chi_square_vs_target`, with tables built from handmade counts.
 
     The table has 40,000 rows (4,400 ones, 11%) and 4 columns:
-    - strong: a = 20,000 rows with 1,000 ones (5%), b = 20,000 with 3,400 (17%) -> keep;
-    - tiny: first half 2,100 ones (10.5%), second half 2,300 (11.5%) -> significant
-      with 40,000 rows, but V about 0.016 -> review;
-    - flat: every other row of each target value in b, so both levels at 11% -> drop;
+    - strong: a = 20,000 rows with 1,000 ones (5%), b = 20,000 with 3,400 (17%) -> keep,
+      spread 12 pp;
+    - tiny: first half 2,100 ones (10.5%), second half 2,300 (11.5%) -> still significant
+      with 40,000 rows -> keep, spread 1 pp;
+    - flat: every other row of each target value in b, so both levels at 11% -> drop,
+      spread 0 pp;
     - with_rare: a / b alternating, plus "c" (100 rows, 0.25%) and "d" (40 rows,
       0.1%), which are pooled.
     """
@@ -94,16 +53,21 @@ class TestChiSquareVsTarget(unittest.TestCase):
     def screen(self, **kwargs):
         return chi_square_vs_target(self.X, self.y, self.columns, **kwargs)
 
-    def test_three_verdicts(self):
-        """keep (strong), review (tiny), drop (flat)."""
+    def test_verdicts(self):
+        """keep if it passes the Bonferroni cut-off (strong, tiny), drop otherwise (flat)."""
         out = self.screen()
         self.assertEqual(out.loc["strong", "verdict"], "keep")
-        self.assertEqual(out.loc["tiny", "verdict"], "review")
+        self.assertEqual(out.loc["tiny", "verdict"], "keep")
         self.assertEqual(out.loc["flat", "verdict"], "drop")
         self.assertTrue(out.loc["tiny", "bonferroni_pass"])
-        self.assertLess(out.loc["tiny", "cramers_v"], 0.02)
-        self.assertGreaterEqual(out.loc["strong", "cramers_v"], 0.02)
         self.assertFalse(out.loc["flat", "bonferroni_pass"])
+        self.assertEqual(set(out["verdict"]), {"keep", "drop"})
+
+    def test_verdict_follows_cutoff(self):
+        """tiny (p about 0.0014) passes 0.05 / 4 but not a stricter alpha of 0.001 / 4."""
+        out = self.screen(alpha=0.001)
+        self.assertEqual(out.loc["tiny", "verdict"], "drop")
+        self.assertEqual(out.loc["strong", "verdict"], "keep")
 
     def test_cutoff(self):
         """bonferroni_cutoff = alpha / number of columns."""
@@ -111,6 +75,20 @@ class TestChiSquareVsTarget(unittest.TestCase):
         self.assertTrue((out["bonferroni_cutoff"] == 0.05 / 4).all())
         out = chi_square_vs_target(self.X, self.y, ["strong", "tiny"], alpha=0.1)
         self.assertTrue((out["bonferroni_cutoff"] == 0.1 / 2).all())
+
+    def test_rate_spread(self):
+        """Highest minus lowest rate, in percentage points: 12, 1 and 0."""
+        out = self.screen()
+        self.assertAlmostEqual(out.loc["strong", "rate_spread_pp"], 12.0)
+        self.assertAlmostEqual(out.loc["tiny", "rate_spread_pp"], 1.0)
+        self.assertAlmostEqual(out.loc["flat", "rate_spread_pp"], 0.0)
+
+    def test_rate_spread_after_pooling(self):
+        """The spread uses the pooled levels: c and d (rows 0-139, all ones) -> _rare at 100%."""
+        out = self.screen()
+        rest = self.y.iloc[140:]
+        low = min(rest[self.X["with_rare"].iloc[140:] == lvl].mean() for lvl in ["a", "b"])
+        self.assertAlmostEqual(out.loc["with_rare", "rate_spread_pp"], (1.0 - low) * 100)
 
     def test_rare_levels_pooled_and_listed(self):
         """c and d (< 1%) are listed and pooled: 4 levels, dof 2 (a, b, _rare)."""
@@ -136,7 +114,7 @@ class TestChiSquareVsTarget(unittest.TestCase):
         self.assertEqual(
             list(out.columns),
             ["levels", "levels_pooled", "chi2", "dof", "p_value", "bonferroni_cutoff",
-             "bonferroni_pass", "cramers_v", "min_expected", "reliable", "verdict"],
+             "bonferroni_pass", "rate_spread_pp", "min_expected", "reliable", "verdict"],
         )
 
     def test_non_binary_y_raises(self):
@@ -167,54 +145,53 @@ class TestChiSquareVsTarget(unittest.TestCase):
         pd.testing.assert_series_equal(self.y, y_before)
 
 
-class TestCramersVMatrix(unittest.TestCase):
-    """Checks on `cramers_v_matrix`, with 200 handmade rows."""
+class TestAgreementRate(unittest.TestCase):
+    """Checks on `agreement_rate`, with handmade 0/1 rows."""
 
-    def setUp(self):
-        """Columns: a (3 levels), a_copy (same as a, renamed levels), b (independent of a),
-        c (4 levels, one of them with 1 row, which is pooled)."""
-        a = ["x", "y", "z", "x"] * 50
-        b = ["p"] * 4 * 25 + ["q"] * 4 * 25  # 100 p then 100 q: same mix of a in each
-        c = ["k", "l", "m", "k"] * 50
-        c[0] = "rare"
-        self.X = pd.DataFrame(
-            {"a": a, "a_copy": [{"x": 1, "y": 2, "z": 3}[v] for v in a], "b": b, "c": c}
-        )
-        self.cols = ["a", "a_copy", "b", "c"]
+    def test_identical(self):
+        """Two copies of the same column agree on every row."""
+        a = pd.Series([1, 0, 1, 1, 0])
+        self.assertEqual(agreement_rate(a, a.copy()), 1.0)
 
-    def test_symmetric_diagonal_range(self):
-        """Square, symmetric, 1 on the diagonal, every value in [0, 1]."""
-        m = cramers_v_matrix(self.X, self.cols)
-        self.assertEqual(list(m.index), self.cols)
-        self.assertEqual(list(m.columns), self.cols)
-        pd.testing.assert_frame_equal(m, m.T)
-        for col in self.cols:
-            self.assertEqual(m.loc[col, col], 1.0)
-        self.assertTrue(((m >= 0) & (m <= 1 + 1e-12)).all().all())
+    def test_opposite(self):
+        """A column and its negation never agree."""
+        a = pd.Series([1, 0, 1, 1, 0])
+        self.assertEqual(agreement_rate(a, 1 - a), 0.0)
 
-    def test_duplicated_column_gives_one(self):
-        """A column and a relabelled copy of it -> V = 1."""
-        m = cramers_v_matrix(self.X, self.cols)
-        self.assertAlmostEqual(m.loc["a", "a_copy"], 1.0)
+    def test_partial(self):
+        """3 of 4 rows equal -> 0.75; the result is symmetric."""
+        a, b = pd.Series([1, 1, 0, 0]), pd.Series([1, 0, 0, 0])
+        self.assertEqual(agreement_rate(a, b), 0.75)
+        self.assertEqual(agreement_rate(b, a), 0.75)
 
-    def test_independent_columns(self):
-        """a and b are independent by construction -> V = 0."""
-        m = cramers_v_matrix(self.X, self.cols)
-        self.assertAlmostEqual(m.loc["a", "b"], 0.0)
+    def test_bool_input(self):
+        """True/False is treated as 1/0 (e.g. n_meds_taken > 0)."""
+        a = pd.Series([1, 0, 1])
+        self.assertEqual(agreement_rate(a, pd.Series([True, False, False])), 2 / 3)
 
-    def test_pooling_same_as_screening(self):
-        """The 1-row level of c is pooled into _rare, as in chi_square_vs_target."""
-        m = cramers_v_matrix(self.X, self.cols)
-        pooled_c = self.X["c"].where(self.X["c"] != "rare", "_rare")
-        self.assertAlmostEqual(m.loc["a", "c"], cramers_v(self.X["a"].astype(str), pooled_c))
-        unpooled = cramers_v_matrix(self.X, self.cols, rare_share=0.0)
-        self.assertAlmostEqual(unpooled.loc["a", "c"], cramers_v(self.X["a"].astype(str), self.X["c"]))
+    def test_non_binary_raises(self):
+        """A value other than 0/1 raises ValueError naming it."""
+        with self.assertRaises(ValueError) as ctx:
+            agreement_rate(pd.Series([1, 0, 3]), pd.Series([1, 0, 1]))
+        self.assertIn("3", str(ctx.exception))
 
-    def test_input_unchanged(self):
-        """X is not modified."""
-        before = self.X.copy()
-        cramers_v_matrix(self.X, self.cols)
-        pd.testing.assert_frame_equal(self.X, before)
+    def test_missing_raises(self):
+        """A missing value raises ValueError."""
+        with self.assertRaises(ValueError):
+            agreement_rate(pd.Series([1.0, None]), pd.Series([1, 0]))
+
+    def test_misaligned_raises(self):
+        """Different indexes raise ValueError."""
+        with self.assertRaises(ValueError):
+            agreement_rate(pd.Series([1, 0], index=[1, 2]), pd.Series([1, 0], index=[2, 3]))
+
+    def test_inputs_unchanged(self):
+        """a and b are not modified."""
+        a, b = pd.Series([1, 0, 1]), pd.Series([True, False, True])
+        a0, b0 = a.copy(), b.copy()
+        agreement_rate(a, b)
+        pd.testing.assert_series_equal(a, a0)
+        pd.testing.assert_series_equal(b, b0)
 
 
 if __name__ == "__main__":
