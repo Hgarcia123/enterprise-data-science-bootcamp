@@ -63,6 +63,14 @@ def cramers_v(x, y):
     return float(np.sqrt(chi2 / (table.values.sum() * k)))
 
 
+def _pool_rare(x, rare_share):
+    """Return (x as str with levels under rare_share replaced by "_rare", sorted pooled names)."""
+    x = x.astype(str)
+    share = x.value_counts(normalize=True)
+    rare = sorted(share.index[share < rare_share])
+    return x.where(~x.isin(rare), "_rare"), rare
+
+
 def chi_square_vs_target(X, y, columns, alpha=0.05, min_v=0.02, rare_share=0.01):
     """Screen categorical columns against a 0/1 target: chi-square test and Cramér's V.
 
@@ -117,10 +125,7 @@ def chi_square_vs_target(X, y, columns, alpha=0.05, min_v=0.02, rare_share=0.01)
     cutoff = alpha / len(columns)
     rows = []
     for col in columns:
-        x = X[col].astype(str)
-        share = x.value_counts(normalize=True)
-        rare = sorted(share.index[share < rare_share])
-        x = x.where(~x.isin(rare), "_rare")
+        x, rare = _pool_rare(X[col], rare_share)
         table = pd.crosstab(x, y)
         if min(table.shape) < 2:
             chi2, p, dof, min_expected = 0.0, 1.0, 0, np.nan
@@ -133,7 +138,7 @@ def chi_square_vs_target(X, y, columns, alpha=0.05, min_v=0.02, rare_share=0.01)
         rows.append(
             {
                 "column": col,
-                "levels": int(share.size),
+                "levels": int(X[col].astype(str).nunique()),
                 "levels_pooled": rare,
                 "chi2": float(chi2),
                 "dof": int(dof),
@@ -147,3 +152,28 @@ def chi_square_vs_target(X, y, columns, alpha=0.05, min_v=0.02, rare_share=0.01)
             }
         )
     return pd.DataFrame(rows).set_index("column")
+
+
+def cramers_v_matrix(X, columns, rare_share=0.01):
+    """Pairwise Cramér's V between categorical columns, to find redundant pairs.
+
+    Each column is pooled as in `chi_square_vs_target` (levels under rare_share
+    of the rows -> "_rare", for the calculation only; X is not changed), then V
+    is computed for every pair with `cramers_v`. A high V means that knowing one
+    column tells you most of the other, so keeping both adds little.
+
+    Args:
+        X: table with the columns. Not modified.
+        columns: the columns to compare.
+        rare_share: levels with a smaller share of rows are pooled (0.01).
+
+    Returns:
+        A square DataFrame (index and columns = columns, in that order),
+        symmetric, with 1 on the diagonal and values in [0, 1].
+    """
+    pooled = {col: _pool_rare(X[col], rare_share)[0] for col in columns}
+    out = pd.DataFrame(np.eye(len(columns)), index=list(columns), columns=list(columns))
+    for i, a in enumerate(columns):
+        for b in columns[i + 1:]:
+            out.loc[a, b] = out.loc[b, a] = cramers_v(pooled[a], pooled[b])
+    return out

@@ -9,7 +9,7 @@ import unittest
 
 import pandas as pd
 
-from src.feature_selection import chi_square_vs_target, cramers_v
+from src.feature_selection import chi_square_vs_target, cramers_v, cramers_v_matrix
 
 
 def rows_from_counts(counts, name):
@@ -165,6 +165,56 @@ class TestChiSquareVsTarget(unittest.TestCase):
         self.screen()
         pd.testing.assert_frame_equal(self.X, X_before)
         pd.testing.assert_series_equal(self.y, y_before)
+
+
+class TestCramersVMatrix(unittest.TestCase):
+    """Checks on `cramers_v_matrix`, with 200 handmade rows."""
+
+    def setUp(self):
+        """Columns: a (3 levels), a_copy (same as a, renamed levels), b (independent of a),
+        c (4 levels, one of them with 1 row, which is pooled)."""
+        a = ["x", "y", "z", "x"] * 50
+        b = ["p"] * 4 * 25 + ["q"] * 4 * 25  # 100 p then 100 q: same mix of a in each
+        c = ["k", "l", "m", "k"] * 50
+        c[0] = "rare"
+        self.X = pd.DataFrame(
+            {"a": a, "a_copy": [{"x": 1, "y": 2, "z": 3}[v] for v in a], "b": b, "c": c}
+        )
+        self.cols = ["a", "a_copy", "b", "c"]
+
+    def test_symmetric_diagonal_range(self):
+        """Square, symmetric, 1 on the diagonal, every value in [0, 1]."""
+        m = cramers_v_matrix(self.X, self.cols)
+        self.assertEqual(list(m.index), self.cols)
+        self.assertEqual(list(m.columns), self.cols)
+        pd.testing.assert_frame_equal(m, m.T)
+        for col in self.cols:
+            self.assertEqual(m.loc[col, col], 1.0)
+        self.assertTrue(((m >= 0) & (m <= 1 + 1e-12)).all().all())
+
+    def test_duplicated_column_gives_one(self):
+        """A column and a relabelled copy of it -> V = 1."""
+        m = cramers_v_matrix(self.X, self.cols)
+        self.assertAlmostEqual(m.loc["a", "a_copy"], 1.0)
+
+    def test_independent_columns(self):
+        """a and b are independent by construction -> V = 0."""
+        m = cramers_v_matrix(self.X, self.cols)
+        self.assertAlmostEqual(m.loc["a", "b"], 0.0)
+
+    def test_pooling_same_as_screening(self):
+        """The 1-row level of c is pooled into _rare, as in chi_square_vs_target."""
+        m = cramers_v_matrix(self.X, self.cols)
+        pooled_c = self.X["c"].where(self.X["c"] != "rare", "_rare")
+        self.assertAlmostEqual(m.loc["a", "c"], cramers_v(self.X["a"].astype(str), pooled_c))
+        unpooled = cramers_v_matrix(self.X, self.cols, rare_share=0.0)
+        self.assertAlmostEqual(unpooled.loc["a", "c"], cramers_v(self.X["a"].astype(str), self.X["c"]))
+
+    def test_input_unchanged(self):
+        """X is not modified."""
+        before = self.X.copy()
+        cramers_v_matrix(self.X, self.cols)
+        pd.testing.assert_frame_equal(self.X, before)
 
 
 if __name__ == "__main__":
