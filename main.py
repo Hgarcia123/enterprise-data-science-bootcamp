@@ -1,7 +1,7 @@
 #%%
 import pandas as pd
 
-from src.preprocessing import build_clean_table, load_id_maps, EXPIRED_HOSPICE_IDS
+from src.preprocessing import build_clean_table, load_id_maps, make_target, EXPIRED_HOSPICE_IDS
 from src.config import RAW_CSV, CLEAN_CSV, CLEAN_CSV_TARGET, IDS_MAPING_CSV
 
 if __name__ == '__main__':
@@ -24,6 +24,9 @@ if __name__ == '__main__':
     #Export Training to CSV
     df_preprocessed.to_csv(CLEAN_CSV)
 
+
+    #Target variable
+    df_target = make_target(df_target)
     df_target.to_csv(CLEAN_CSV_TARGET)
     
     df_preprocessed.head(50)
