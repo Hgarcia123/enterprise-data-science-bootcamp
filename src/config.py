@@ -73,9 +73,9 @@ FEATURES = ["annual_inc", "dti", "fico_range_low", "revol_util", "open_acc"]
 ## NUMERIC
 NUMERIC = [
     # "patient_nbr",
-    "admission_type_id",
-    "discharge_disposition_id",
-    "admission_source_id",
+    # "admission_type_id",
+    # "discharge_disposition_id",
+    # "admission_source_id",
     "time_in_hospital",
     "num_lab_procedures",
     "num_procedures",
