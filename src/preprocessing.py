@@ -793,7 +793,7 @@ class LearnedPreprocessor(BaseEstimator, TransformerMixin):
         self.discharge_grouped_ = sorted(matching[matching < self.discharge_min_share].index)
         return self
 
-    def transform(self, X):
+    def transform(self, X) -> pd.DataFrame:
         """Apply the learned steps, then add the utilization features.
 
         Args:
