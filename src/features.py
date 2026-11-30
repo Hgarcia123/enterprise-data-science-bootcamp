@@ -1,6 +1,23 @@
 """Turn a table into what a model needs: X (the inputs) and y (the target)."""
 
+import pandas as pd
+from sklearn.preprocessing import MinMaxScaler
+
 from src.config import FEATURES, TARGET
+
+def scale_columns(df: pd.DataFrame, cols: list = None, scaler: MinMaxScaler = None):
+    """Scale selected columns with MinMaxScaler.
+    Returns (scaled_df, fitted_scaler). Pass a fitted scaler to reuse it on test data."""
+    df = df.copy()
+    if cols is None:
+        cols = df.columns.tolist()
+    if scaler is None:
+        scaler = MinMaxScaler()
+        df[cols] = scaler.fit_transform(df[cols])
+    else:
+        df[cols] = scaler.transform(df[cols])
+    return df
+
 
 
 def make_X(df):
