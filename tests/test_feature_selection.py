@@ -83,12 +83,26 @@ class TestChiSquareVsTarget(unittest.TestCase):
         self.assertAlmostEqual(out.loc["tiny", "rate_spread_pp"], 1.0)
         self.assertAlmostEqual(out.loc["flat", "rate_spread_pp"], 0.0)
 
-    def test_rate_spread_after_pooling(self):
-        """The spread uses the pooled levels: c and d (rows 0-139, all ones) -> _rare at 100%."""
+    def test_rate_spread_leaves_out_rare_levels(self):
+        """c and d (rows 0-139, all ones: rate 100%) are pooled and left out of the spread,
+        which uses only a and b."""
         out = self.screen()
-        rest = self.y.iloc[140:]
-        low = min(rest[self.X["with_rare"].iloc[140:] == lvl].mean() for lvl in ["a", "b"])
-        self.assertAlmostEqual(out.loc["with_rare", "rate_spread_pp"], (1.0 - low) * 100)
+        main = self.X["with_rare"].iloc[140:]
+        rates = [self.y.iloc[140:][main == lvl].mean() for lvl in ["a", "b"]]
+        expected = (max(rates) - min(rates)) * 100
+        self.assertLess(expected, 1.0)  # a and b alternate: almost the same rate
+        self.assertAlmostEqual(out.loc["with_rare", "rate_spread_pp"], expected)
+
+    def test_tiny_extreme_level_does_not_change_spread(self):
+        """Adding a 2-row level with a 100% rate changes the chi-square input but not the spread."""
+        x = self.X["strong"].copy()
+        x.loc[self.y.index[self.y == 1][:2]] = "tiny_level"  # 2 rows, both ones
+        X = self.X.assign(strong=x)
+        out = chi_square_vs_target(X, self.y, ["strong"])
+        self.assertEqual(out.loc["strong", "levels_pooled"], ["tiny_level"])
+        # a: 20,000 rows with 998 ones (the 2 moved rows were ones in a); b unchanged: 3,400 / 20,000
+        self.assertAlmostEqual(out.loc["strong", "rate_spread_pp"], (3400 / 20000 - 998 / 19998) * 100)
+        self.assertLess(out.loc["strong", "rate_spread_pp"], 13)  # not 100 - 5 = 95
 
     def test_rare_levels_pooled_and_listed(self):
         """c and d (< 1%) are listed and pooled: 4 levels, dof 2 (a, b, _rare)."""

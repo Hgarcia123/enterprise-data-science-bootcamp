@@ -66,9 +66,14 @@ def chi_square_vs_target(X, y, columns, alpha=0.05, rare_share=0.01):
     reliable show whether the test is still reliable after pooling.
 
     rate_spread_pp: the highest minus the lowest target rate among the levels
-    (after pooling), in percentage points. With about 60,000 training rows even
-    tiny differences are significant, so this gives a readable size of the
-    effect next to the p-value. It is shown for information, not used as a rule.
+    with at least rare_share of the rows, in percentage points. With about
+    60,000 training rows even tiny differences are significant, so this gives a
+    readable size of the effect next to the p-value. It is shown for
+    information, not used as a rule. The pooled "_rare" level is left out of
+    the spread (it is still in the chi-square): a level of a few rows has a
+    very noisy rate (e.g. 2 rows, both readmitted = 100%), which would make the
+    spread show that noise instead of the column's main levels. NaN if no level
+    reaches rare_share.
 
     Args:
         X: table with the columns to screen. Not modified.
@@ -103,7 +108,7 @@ def chi_square_vs_target(X, y, columns, alpha=0.05, rare_share=0.01):
         else:
             chi2, p, dof, expected = stats.chi2_contingency(table.values, correction=False)
             min_expected = expected.min()
-        rates = y.groupby(x).mean()
+        rates = y.groupby(x).mean().drop("_rare", errors="ignore")  # non-rare levels only
         passed = p < cutoff
         rows.append(
             {
