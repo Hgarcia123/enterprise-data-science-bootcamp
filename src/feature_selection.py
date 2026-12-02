@@ -15,6 +15,26 @@ def apply_chisquare(X_col, y, var, alpha=0.05):
     print(result)
     return p < alpha
 
+def apply_chiquare_bonferroni(X_train, y_train, features:list, alpha=0.05):
+    ALPHA = alpha / len(features)
+
+    rows = []
+    for var in features:
+        table = pd.crosstab(y_train, X_train[var])
+        chi2, p, dof, expected = stats.chi2_contingency(table.values)
+        rows.append(
+            {
+                "feature": var,
+                "p_value": round(p, 4),
+                "min_expected": round(expected.min(), 1),  # chi2 is reliable if >= 5
+                "significant_bonferroni": p < ALPHA,
+            }
+        )
+
+    drug_summary = pd.DataFrame(rows).set_index("feature").sort_values("p_value")
+
+    return drug_summary
+
 def apply_variance(X_train_col, var_name):
     variance = X_train_col.var()
     print(f"{var_name:45s}: {variance:.4f}")
