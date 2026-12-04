@@ -2,7 +2,7 @@
 import pandas as pd
 
 from src.preprocessing import build_clean_table, load_id_maps, make_target, split_by_patient, LearnedPreprocessor, EXPIRED_HOSPICE_IDS
-from src.config import RAW_CSV, CLEAN_CSV, CLEAN_CSV_TARGET, IDS_MAPING_CSV
+from src.config import RAW_CSV, CLEAN_CSV, CLEAN_CSV_TARGET, CLEAN_CSV_VALIDATION, IDS_MAPING_CSV
 
 if __name__ == '__main__':
     
@@ -44,8 +44,11 @@ if __name__ == '__main__':
 
 
     #Export Training to CSV
-    X_train.to_csv(CLEAN_CSV)
+    X_train_p.to_csv(CLEAN_CSV)
 
     #Export Target variable
-    df_target = make_target(y_target)
-    df_target.to_csv(CLEAN_CSV_TARGET)
+    y_train = make_target(y_train)
+    y_train.to_csv(CLEAN_CSV_TARGET)
+
+    #Export Validation to CSV
+    X_val_p.to_csv(CLEAN_CSV_VALIDATION)
