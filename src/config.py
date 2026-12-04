@@ -112,18 +112,43 @@ CATEGORICAL_DRUGS = [
     "metformin-pioglitazone",
 ]
 
+# The 15 non-drug categorical columns, as they are in the clean table (build_clean_table).
 CATEGORICAL_NON_DRUGS = [
     "race",
     "gender",
     "age",
-    "weight",
-    "payer_code",
+    "admission_type_name",
+    "admission_source_name",
+    "discharge_disposition_name",
     "medical_specialty",
-    "diag_1",
-    "diag_2",
-    "diag_3",
+    "payer_code",
+    "diag_1_group",
+    "diag_2_group",
+    "diag_3_group",
     "max_glu_serum",
     "A1Cresult",
     "change",
-    "diabetesMed"
+    "diabetesMed",
 ]
+
+# Kept as model inputs (feature selection, Paulo): pass the chi-square test against the
+# target on train (Bonferroni, p < 0.05 / 15). Not here:
+# - diabetesMed: dropped: identical to n_meds_taken > 0 (agreed in PR review);
+# - race, gender: not significant, and sensitive (see FAIRNESS_COLUMNS).
+KEEP_CATEGORICAL_NON_DRUGS = [
+    "discharge_disposition_name",
+    "medical_specialty",
+    "age",
+    "diag_1_group",
+    "diag_2_group",
+    "diag_3_group",
+    "payer_code",
+    "admission_source_name",
+    "admission_type_name",
+    "A1Cresult",
+    "max_glu_serum",
+    "change",
+]
+
+# Sensitive attributes: not model inputs, kept in the data only to audit results by group.
+FAIRNESS_COLUMNS = ["race", "gender"]
