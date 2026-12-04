@@ -156,10 +156,10 @@ def decision_tree(X_train, X_val, y_train):
     return dt_importances
 # Collapse dummy columns back to their original feature name for readability
 
-def apply_feature_selection(df, df_val, dt_importances, rfe_support, lasso_coef, cols_keep, cols_remove=[]):
+def apply_feature_selection(df, df_val, dt_importances, rfe_support, lasso_coef, cols_keep, cols_remove=[], lvl_importance=0.01):
 
     # Build a combined evidence table
-    dt_keep_set = set(dt_importances[dt_importances > 0].index)
+    dt_keep_set = set(dt_importances[dt_importances >= lvl_importance].index)
     rfe_keep_set = set(rfe_support[rfe_support].index)
     lasso_keep_set = set(lasso_coef[lasso_coef != 0].index)
 
