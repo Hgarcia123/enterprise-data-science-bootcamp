@@ -61,6 +61,8 @@ RAW_CSV = PROJECT / "data" / "raw" / "diabetic_data.csv"
 IDS_MAPING_CSV = PROJECT / "data" / "raw" / "IDS_mapping.csv"
 CLEAN_CSV = PROJECT / "data" / "processed" / "diabetic_data.csv"
 CLEAN_CSV_TARGET = PROJECT / "data" / "processed" / "diabetic_data_target.csv"
+CLEAN_CSV_VALIDATION = PROJECT / "data" / "processed" / "diabetic_data_validation.csv"
+
 MODEL_FILE = PROJECT / "models" / "model.joblib"
 GENERATED = PROJECT / "reports" / "generated"
 
@@ -73,9 +75,9 @@ FEATURES = ["annual_inc", "dti", "fico_range_low", "revol_util", "open_acc"]
 ## NUMERIC
 NUMERIC = [
     # "patient_nbr",
-    "admission_type_id",
-    "discharge_disposition_id",
-    "admission_source_id",
+    # "admission_type_id",
+    # "discharge_disposition_id",
+    # "admission_source_id",
     "time_in_hospital",
     "num_lab_procedures",
     "num_procedures",
