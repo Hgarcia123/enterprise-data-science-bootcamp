@@ -136,7 +136,7 @@ class TestPreprocessDemographics(unittest.TestCase):
         )
 
     def test_values_are_right_for_each_row(self):
-        """race, gender, age and weight_recorded match the hand-computed values."""
+        """race, gender and age match the hand-computed values."""
         out = preprocess_demographics(self.df)
         self.assertEqual(
             out["race"].tolist(),
@@ -145,13 +145,12 @@ class TestPreprocessDemographics(unittest.TestCase):
         self.assertEqual(out["gender"].tolist(), ["Female", "Unknown", "Male", "Female", "Male"])
         self.assertEqual(out["age"].tolist(), [0, 9, 5, 0, 7])
         self.assertTrue(pd.api.types.is_integer_dtype(out["age"]))
-        self.assertEqual(out["weight_recorded"].tolist(), [0, 1, 0, 1, 0])
-        self.assertTrue(pd.api.types.is_integer_dtype(out["weight_recorded"]))
 
     def test_weight_is_dropped_and_rest_kept(self):
-        """weight is gone; the index and the other columns are unchanged."""
+        """weight is gone (and no weight_recorded flag); the index and the other columns are unchanged."""
         out = preprocess_demographics(self.df)
         self.assertNotIn("weight", out.columns)
+        self.assertNotIn("weight_recorded", out.columns)
         self.assertEqual(out.index.tolist(), self.df.index.tolist())
         self.assertEqual(out.index.name, "encounter_id")
         self.assertEqual(out["num_medications"].tolist(), [1, 2, 3, 4, 5])
@@ -677,13 +676,13 @@ class TestBuildCleanTable(unittest.TestCase):
         """readmitted, the _id, raw diag, weight and MED_DROP columns are gone."""
         X, _ = build_clean_table(self.raw, self.id_maps)
         gone = (
-            ["readmitted", "weight", "diag_1", "diag_2", "diag_3"]
+            ["readmitted", "weight", "weight_recorded", "diag_1", "diag_2", "diag_3"]
             + ["admission_type_id", "admission_source_id", "discharge_disposition_id"]
             + MED_DROP
         )
         for col in gone:
             self.assertNotIn(col, X.columns, col)
-        for col in MED_KEEP + FEATURES + ["patient_nbr", "weight_recorded", "diag_1_group"]:
+        for col in MED_KEEP + FEATURES + ["patient_nbr", "diag_1_group"]:
             self.assertIn(col, X.columns, col)
 
     def test_every_block_applied(self):
@@ -691,7 +690,6 @@ class TestBuildCleanTable(unittest.TestCase):
         X, _ = build_clean_table(self.raw, self.id_maps)
         row = X.loc[804]
         self.assertEqual(row["age"], 7)  # demographics
-        self.assertEqual(row["weight_recorded"], 0)
         self.assertEqual(row["diag_1_group"], "Circulatory")  # diagnoses
         self.assertEqual(row["diag_3_group"], "Missing")
         self.assertEqual(row["max_glu_serum"], "Not measured")  # labs
