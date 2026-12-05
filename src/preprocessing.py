@@ -26,6 +26,8 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.utils.validation import check_is_fitted
 
+from src.config import SEED
+
 # The 23 drug columns, in the order they appear in the raw file
 # (metformin -> metformin-pioglitazone). Each holds "No", "Steady", "Up" or "Down".
 DRUG_COLS = [
@@ -122,10 +124,6 @@ TARGET_COL = "readmitted"
 # The readmitted value that is the positive class (early readmission).
 POSITIVE_CLASS = "<30"
 
-# The team seed (restructure guide); default random_state of the split.
-SEED = 81
-
-
 def build_med_features(df, drug_cols=DRUG_COLS, med_drop=MED_DROP):
     """Build engineered medication features from the drug columns.
 
@@ -187,7 +185,7 @@ def preprocess_medications(df):
     if missing:
         raise KeyError(f"preprocess_medications: missing drug columns {missing}")
 
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     feats = build_med_features(out)
     for col in feats.columns:
         out[col] = feats[col].astype(int)
@@ -225,7 +223,7 @@ def preprocess_demographics(df):
         ValueError: if any age value is not one of the AGE_ORDER band labels;
             the message names the values.
     """
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     out["race"] = out["race"].fillna("Unknown")
     out["gender"] = out["gender"].replace("Unknown/Invalid", "Unknown")
 
@@ -310,10 +308,10 @@ def preprocess_diagnoses(df):
         A copy of df (same index) with the 3 _group columns added, the 3 raw
         diagnosis columns removed and number_diagnoses capped at 10.
     """
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     for col in DIAG_COLS:
         out[f"{col}_group"] = out[col].apply(group_icd9)
-    out = out.drop(columns=DIAG_COLS)
+    out:pd.DataFrame = out.drop(columns=DIAG_COLS)
     out["number_diagnoses"] = out["number_diagnoses"].clip(upper=10)
     return out
 
@@ -340,7 +338,7 @@ def preprocess_labs(df):
         A copy of df (same index) with "None"/missing replaced by "Not measured"
         in the 2 lab columns.
     """
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     for col in LAB_COLS:
         out[col] = out[col].replace("None", "Not measured").fillna("Not measured")
     return out
@@ -371,7 +369,7 @@ def preprocess_medication_summary(df):
         ValueError: if change or diabetesMed holds a value other than the
             expected ones; the message names the column and the values.
     """
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     for col, codes in MED_SUMMARY_CODES.items():
         unexpected = ~out[col].isin(list(codes))
         if unexpected.any():
@@ -459,18 +457,55 @@ def preprocess_admin(df, id_maps):
         A copy of df (same index) with the 3 _name columns added, the 3 _id
         columns removed and the rules above applied.
     """
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     for id_col, name_col in ADMIN_ID_COLS.items():
         out[name_col] = out[id_col].map(id_maps[id_col])
     out = out.drop(columns=list(ADMIN_ID_COLS))
 
+    #admission_type_name AND admission_source_name - Unknown
     not_informative = {"Not Mapped": "Unknown", "Not Available": "Unknown"}
+
     for col in ["admission_type_name", "admission_source_name"]:
         out[col] = out[col].replace(not_informative).fillna("Unknown")
+
+    #Admission Type Name - Others
+    is_other_msk = {
+        "Trauma Center": "Others",
+        "Newborn": "Others"
+    }
+
+    out["admission_type_name"] = out["admission_type_name"].replace(is_other_msk).fillna("Unknown")
+
+    #Admision Source Name - Transfer from
     is_transfer = out["admission_source_name"].str.contains("Transfer from", case=False)
     out.loc[is_transfer, "admission_source_name"] = "Transfer from a healthcare facility"
 
+    #Admision Source Name - Others
+
+    is_other_msk = {
+        "HMO Referral": "Others",
+        "Court/Law Enforcement": "Others",
+        "Extramural Birth": "Others",
+        "Normal Delivery": "Others",
+        "Sick Baby": "Others"
+    }
+
+    out["admission_source_name"] = out["admission_source_name"].replace(is_other_msk).fillna("Unknown")
+
+    #Disharge Disposition Name - Others
     col = "discharge_disposition_name"
+
+    is_other_msk = {
+        # "Left AMA": "Others",
+        "Court/Law Enforcement": "Others",
+        "Admitted as an inpatient to this hospital": "Others",
+        "Normal Delivery": "Others",
+        "Still patient or expected to return for outpatient services": "Others"
+    }
+
+    out[col] = out[col].replace(is_other_msk).fillna("Unknown")
+
+
     out[col] = out[col].replace("Not Mapped", "Unknown").fillna("Unknown")
     is_expired = out[col].str.contains("expired|hospice", case=False)
     out.loc[is_expired, col] = "Expired/Hospice"
@@ -532,7 +567,7 @@ def add_utilization_features(df):
             f"{int(bad_days.sum())} rows (index {df.index[bad_days][:5].tolist()} ...)"
         )
 
-    out = df.copy()
+    out:pd.DataFrame = df.copy()
     visits = ["number_outpatient", "number_emergency", "number_inpatient"]
     out["total_prior_visits"] = out[visits].sum(axis=1).astype(int)
     out["lab_procedures_per_day"] = out["num_lab_procedures"] / out["time_in_hospital"]
@@ -808,7 +843,7 @@ class LearnedPreprocessor(BaseEstimator, TransformerMixin):
             NotFittedError: if called before fit.
         """
         check_is_fitted(self, "caps_")
-        out = X.copy()
+        out:pd.DataFrame = X.copy()
         for col, cap in self.caps_.items():
             out[col] = out[col].clip(upper=cap)
         for col, kept in self.kept_categories_.items():
