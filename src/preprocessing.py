@@ -26,6 +26,8 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.utils.validation import check_is_fitted
 
+from src.config import SEED
+
 # The 23 drug columns, in the order they appear in the raw file
 # (metformin -> metformin-pioglitazone). Each holds "No", "Steady", "Up" or "Down".
 DRUG_COLS = [
@@ -121,10 +123,6 @@ TARGET_COL = "readmitted"
 
 # The readmitted value that is the positive class (early readmission).
 POSITIVE_CLASS = "<30"
-
-# The team seed (restructure guide); default random_state of the split.
-SEED = 81
-
 
 def build_med_features(df, drug_cols=DRUG_COLS, med_drop=MED_DROP):
     """Build engineered medication features from the drug columns.

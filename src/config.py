@@ -60,15 +60,23 @@ load_env()
 RAW_CSV = PROJECT / "data" / "raw" / "diabetic_data.csv"
 IDS_MAPING_CSV = PROJECT / "data" / "raw" / "IDS_mapping.csv"
 CLEAN_CSV = PROJECT / "data" / "processed" / "diabetic_data.csv"
-CLEAN_CSV_TARGET = PROJECT / "data" / "processed" / "diabetic_data_target.csv"
 CLEAN_CSV_VALIDATION = PROJECT / "data" / "processed" / "diabetic_data_validation.csv"
+CLEAN_CSV_TEST = PROJECT / "data" / "processed" / "diabetic_data_validation_test.csv"
+
+CLEAN_CSV_TARGET = PROJECT / "data" / "processed" / "diabetic_data_target.csv"
+CLEAN_CSV_TARGET_VALIDATION = PROJECT / "data" / "processed" / "diabetic_data_target_val.csv"
+CLEAN_CSV_TARGET_TEST = PROJECT / "data" / "processed" / "diabetic_data_target_test.csv"
+
+
+
+CLEAN_CSV_GROUP_COL = PROJECT / "data" / "processed" / "diabetic_data_group_col.csv"
+
 
 MODEL_FILE = PROJECT / "models" / "model.joblib"
 GENERATED = PROJECT / "reports" / "generated"
 
-SEED = 42
-TARGET = "loan_status"
-FEATURES = ["annual_inc", "dti", "fico_range_low", "revol_util", "open_acc"]
+SEED = 81
+TARGET = "readmitted"
 
 # CATEGORIZE VARIABLES
 
