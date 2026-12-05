@@ -206,17 +206,18 @@ def preprocess_demographics(df):
        example an age that was already encoded) raises an error instead of
        silently becoming -1, which is how the notebook's double encoding went
        unnoticed.
-    4. weight: replaced by weight_recorded (1 = recorded, 0 = missing), then
-       dropped. Weight is about 97% missing, so whether it was recorded is the
-       only usable information.
+    4. weight: dropped. It is 97% missing; the "recorded" flag
+       (weight_recorded, created here until 4 Dec) showed no link with
+       readmission (chi-square on train, p = 0.97), so neither is kept (team
+       decision, 4 Dec).
 
     Args:
         df: DataFrame with the raw race, gender, age and weight columns.
             It is not modified.
 
     Returns:
-        A copy of df (same index) with race, gender and age cleaned,
-        weight_recorded added and weight removed.
+        A copy of df (same index) with race, gender and age cleaned and weight
+        removed.
 
     Raises:
         ValueError: if any age value is not one of the AGE_ORDER band labels;
@@ -235,7 +236,6 @@ def preprocess_demographics(df):
         )
     out["age"] = codes.astype("int8")  # int8, as the notebook's .cat.codes
 
-    out["weight_recorded"] = out["weight"].notna().astype(int)
     return out.drop(columns="weight")
 
 
