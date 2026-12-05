@@ -496,7 +496,7 @@ def preprocess_admin(df, id_maps):
     col = "discharge_disposition_name"
 
     is_other_msk = {
-        "Left AMA": "Others",
+        # "Left AMA": "Others",
         "Court/Law Enforcement": "Others",
         "Admitted as an inpatient to this hospital": "Others",
         "Normal Delivery": "Others",
