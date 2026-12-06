@@ -94,10 +94,10 @@ if __name__ == '__main__':
 
     #FEATURES SELECTED
     NUM_FEATURES = [
-        # "number_diagnoses",
+        "number_diagnoses",
         "number_emergency",
         "number_inpatient",
-        # "time_in_hospital",
+        "time_in_hospital",
         "num_medications",
         "num_procedures",
         "num_lab_procedures",
