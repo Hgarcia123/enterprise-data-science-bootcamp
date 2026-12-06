@@ -55,7 +55,7 @@ if __name__ == '__main__':
     X_test_p.drop(columns='patient_nbr', inplace=True)
     X_val_p.drop(columns='patient_nbr', inplace=True)
 
-
+    ### EXPORTS FOR USE IN NOTEBOOKS ###
     #Export Features of Training to CSV
     X_train_p.to_csv(CLEAN_CSV)
 
@@ -76,3 +76,9 @@ if __name__ == '__main__':
     #Export Target for test rows
     y_test = make_target(y_test)
     y_test.to_csv(CLEAN_CSV_TARGET_TEST)
+
+    ### MODEL TRAINING ###
+
+    ###SELECTED ALGORITHM: RANDOM FOREST###
+
+    
