@@ -47,6 +47,19 @@ GENERATED = PROJECT / "reports" / "generated"
 SEED = 81
 TARGET = "readmitted"
 
+# Final model: random forest (team decision, 6 Dec).
+# Found once on 6 Dec by main.py's search (tune_random_forest: n_iter=20, GroupKFold 5 folds,
+# PR-AUC on train): CV PR-AUC 0.2124 +/- 0.0077.
+RF_PARAMS = {
+    "n_estimators": 300,
+    "max_depth": 10,
+    "min_samples_leaf": 5,
+    "max_features": 0.5,
+}
+THRESHOLD = 0.5  # team decision, 6 Dec
+TUNE = False  # True re-runs the search; False uses RF_PARAMS
+RUN_FINAL_TEST = False  # the test set is scored once, at Step F6
+
 # CATEGORIZE VARIABLES
 
 ## NUMERIC

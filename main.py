@@ -14,6 +14,10 @@ from src.config import (
     CLEAN_CSV_TARGET_TEST,
     CLEAN_CSV_GROUP_COL,
     IDS_MAPING_CSV,
+    RF_PARAMS,
+    THRESHOLD,
+    TUNE,
+    RUN_FINAL_TEST,
 )
 
 if __name__ == '__main__':
@@ -115,18 +119,24 @@ if __name__ == '__main__':
     ]   
     ###SELECTED ALGORITHM: RANDOM FOREST###
 
-    #Setup Pipeline for Random Forest
-    pipeline_dt = build_pipeline_random_forest(num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES)
+    if TUNE:
+        #Setup Pipeline for Random Forest
+        pipeline_dt = build_pipeline_random_forest(num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES)
 
-    ###Apply hyperparameter tunning and fit model to training dataset
-    search = tune_random_forest(
-        pipeline_dt,
-        X_train_p,
-        y_train,
-        groups=X_train_groups,
-    )
+        ###Apply hyperparameter tunning and fit model to training dataset
+        search = tune_random_forest(
+            pipeline_dt,
+            X_train_p,
+            y_train,
+            groups=X_train_groups,
+        )
 
-    model = search.best_estimator_
+        model = search.best_estimator_
+    else:
+        # Fixed settings from config.RF_PARAMS (found once by the search above), fit on train.
+        model = build_pipeline_random_forest(
+            num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES, **RF_PARAMS
+        ).fit(X_train_p, y_train)
 
     print(f"""Hyperparamters best estimated for model:\n{model}""")
     #Evaluate model by obtaining following metrics
@@ -139,19 +149,22 @@ if __name__ == '__main__':
 
     # Use validation for model assessment and any model/threshold decisions.
     val_proba, val_confusion_matrix, val_class_report = evaluate(
-        model, X_val_p, y_val, name="validation"
+        model, X_val_p, y_val, threshold=THRESHOLD, name="validation"
     )
 
     # Once model selection is complete, refit on train + validation. Test remains
     # untouched until this final evaluation and must not be used for further tuning.
-    X_train_val_raw = pd.concat([X_train, X_val], axis=0)
-    y_train_val = pd.concat([y_train, y_val], axis=0)
-    final_preprocessor = LearnedPreprocessor().fit(X_train_val_raw)
+    if RUN_FINAL_TEST:
+        X_train_val_raw = pd.concat([X_train, X_val], axis=0)
+        y_train_val = pd.concat([y_train, y_val], axis=0)
+        final_preprocessor = LearnedPreprocessor().fit(X_train_val_raw)
 
-    X_train_val = final_preprocessor.transform(X_train_val_raw).drop(columns="patient_nbr")
-    X_test_final = final_preprocessor.transform(X_test).drop(columns="patient_nbr")
-    final_model = clone(model).fit(X_train_val, y_train_val)
+        X_train_val = final_preprocessor.transform(X_train_val_raw).drop(columns="patient_nbr")
+        X_test_final = final_preprocessor.transform(X_test).drop(columns="patient_nbr")
+        final_model = clone(model).fit(X_train_val, y_train_val)
 
-    test_proba, test_confusion_matrix, test_class_report = evaluate(
-        final_model, X_test_final, y_test, name="final test"
-    )
+        test_proba, test_confusion_matrix, test_class_report = evaluate(
+            final_model, X_test_final, y_test, threshold=THRESHOLD, name="final test"
+        )
+    else:
+        print("Test set not evaluated (RUN_FINAL_TEST = False)")
