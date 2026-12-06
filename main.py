@@ -1,7 +1,9 @@
 # %%
 import pandas as pd
 
-from src.preprocessing import build_clean_table, load_id_maps, make_target, split_by_patient, LearnedPreprocessor, EXPIRED_HOSPICE_IDS
+from sklearn.base import clone
+from src.preprocessing import (build_clean_table, load_id_maps, make_target, split_by_patient, LearnedPreprocessor, EXPIRED_HOSPICE_IDS)
+from src.features import (build_pipeline_random_forest, tune_random_forest, evaluate)
 from src.config import (
     RAW_CSV,
     CLEAN_CSV,
@@ -29,10 +31,13 @@ if __name__ == '__main__':
     df_id_maps = load_id_maps(IDS_MAPING_CSV)
 
     #Pre Processing
-    X_train, y_target = build_clean_table(df_diabetes, df_id_maps, EXPIRED_HOSPICE_IDS)
+    X, y_raw = build_clean_table(df_diabetes, df_id_maps, EXPIRED_HOSPICE_IDS)
 
-    #Split data by patient_nbr
-    X_train, X_val, X_test, y_train, y_val, y_test = split_by_patient(X_train, y_target, groups=X_train["patient_nbr"])
+    #Split data by patient_nbr grouping by "patient_nbr".
+    #Usage of 
+    X_train, X_val, X_test, y_train, y_val, y_test = split_by_patient(
+        X, y_raw, groups=X["patient_nbr"]
+    )
 
 
     #Fit and Transform Caps, Outliers, final mappings, etc
@@ -47,7 +52,8 @@ if __name__ == '__main__':
     X_val_p = lp.transform(X_val)
 
     #Export Group Column first before dropping
-    X_train_p[["patient_nbr"]].to_csv(CLEAN_CSV_GROUP_COL)
+    X_train_groups = X_train_p["patient_nbr"].copy()
+    X_train_groups.to_csv(CLEAN_CSV_GROUP_COL)
 
     #Drop patient_nbr column from training, test and validation datasets.
     #This column was only relevant for splitting data
@@ -55,7 +61,7 @@ if __name__ == '__main__':
     X_test_p.drop(columns='patient_nbr', inplace=True)
     X_val_p.drop(columns='patient_nbr', inplace=True)
 
-
+    ### EXPORTS FOR USE IN NOTEBOOKS ###
     #Export Features of Training to CSV
     X_train_p.to_csv(CLEAN_CSV)
 
@@ -76,3 +82,76 @@ if __name__ == '__main__':
     #Export Target for test rows
     y_test = make_target(y_test)
     y_test.to_csv(CLEAN_CSV_TARGET_TEST)
+
+    ### MODEL TRAINING ###
+
+    #FEATURES SELECTED
+    NUM_FEATURES = [
+        # "number_diagnoses",
+        "number_emergency",
+        "number_inpatient",
+        # "time_in_hospital",
+        "num_medications",
+        "num_procedures",
+        "num_lab_procedures",
+        "n_meds_taken",
+        "age",  # Ordered age bands; keep numeric so the tree can split by age range.
+    ]
+
+    CAT_FEATURES = [
+        "metformin",
+        "insulin",
+        "discharge_disposition_name",
+        "medical_specialty",
+        "diag_1_group",
+        "diag_2_group",
+        "diag_3_group",
+        "payer_code",
+        "admission_source_name",
+        "admission_type_name",
+        "A1Cresult",
+        "max_glu_serum",
+        "change",
+    ]   
+    ###SELECTED ALGORITHM: RANDOM FOREST###
+
+    #Setup Pipeline for Random Forest
+    pipeline_dt = build_pipeline_random_forest(num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES)
+
+    ###Apply hyperparameter tunning and fit model to training dataset
+    search = tune_random_forest(
+        pipeline_dt,
+        X_train_p,
+        y_train,
+        groups=X_train_groups,
+    )
+
+    model = search.best_estimator_
+
+    print(f"""Hyperparamters best estimated for model:\n{model}""")
+    #Evaluate model by obtaining following metrics
+    # ROC-AUC
+    # PR-AUC
+    # F1-Score
+    # Recall
+    # Precision
+    # Confusion Matrix
+
+    # Use validation for model assessment and any model/threshold decisions.
+    val_proba, val_confusion_matrix, val_class_report = evaluate(
+        model, X_val_p, y_val, name="validation"
+    )
+
+    # Once model selection is complete, refit on train + validation. Test remains
+    # untouched until this final evaluation and must not be used for further tuning.
+    X_train_val_raw = pd.concat([X_train, X_val], axis=0)
+    y_train_val = pd.concat([y_train, y_val], axis=0)
+    final_preprocessor = LearnedPreprocessor().fit(X_train_val_raw)
+
+    X_train_val = final_preprocessor.transform(X_train_val_raw).drop(columns="patient_nbr")
+    X_test_final = final_preprocessor.transform(X_test).drop(columns="patient_nbr")
+    final_model = clone(model).fit(X_train_val, y_train_val)
+
+    test_proba, test_confusion_matrix, test_class_report = evaluate(
+        final_model, X_test_final, y_test, name="final test"
+    )

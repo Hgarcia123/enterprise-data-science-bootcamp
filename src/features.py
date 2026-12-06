@@ -109,6 +109,52 @@ def tune_decision_tree(
         print(f"  {k}: {v}")
     return search
 
+
+def tune_random_forest(
+    pipe,
+    X_train,
+    y_train,
+    groups,
+    param_dist=None,
+    scoring="average_precision",
+    n_iter=20,
+    n_splits=5,
+):
+    """Tune and fit a Random Forest pipeline with grouped cross-validation.
+
+    ``param_dist`` keys should use the pipeline step name, for example
+    ``randomforestclassifier__max_depth``. If omitted, a small default search
+    is used. Returns the fitted ``RandomizedSearchCV``; its ``best_estimator_``
+    is the refitted pipeline and can be used to predict.
+    """
+    if param_dist is None:
+        param_dist = {
+            "randomforestclassifier__n_estimators": [100, 200, 300],
+            "randomforestclassifier__max_depth": [None, 10, 20],
+            "randomforestclassifier__min_samples_leaf": [1, 2, 5],
+            "randomforestclassifier__max_features": ["sqrt", 0.5],
+        }
+
+    cv = GroupKFold(n_splits=n_splits)
+    search = RandomizedSearchCV(
+        pipe,
+        param_dist,
+        n_iter=n_iter,
+        scoring=scoring,
+        cv=cv,
+        n_jobs=-1,
+        verbose=1,
+        random_state=SEED,
+        refit=True,
+    )
+    search.fit(X_train, y_train, groups=groups)
+
+    print(f"\nBest CV {scoring}: {search.best_score_:.4f}")
+    print("Best params:")
+    for key, value in search.best_params_.items():
+        print(f"  {key}: {value}")
+    return search
+
 def evaluate(model, X, y, threshold=0.5, name="validation"):
     proba = model.predict_proba(X)[:, 1]
     pred = (proba >= threshold).astype(int)
