@@ -17,6 +17,10 @@ Attributes:
     SEED (int): The random seed. One number for the whole project, so that
         results can be reproduced.
     TARGET (str): The target column: 1 = readmitted within 30 days, 0 = not.
+    RF_PARAMS (dict): The final random forest's settings, found once by the search.
+    THRESHOLD (float): The decision threshold: flag a discharge if its score is >= this.
+    TUNE (bool): True re-runs the random forest search in `main.py`; False uses RF_PARAMS.
+    RUN_FINAL_TEST (bool): True lets `main.py` score the test set (once, at Step F6).
     NUMERIC, CATEGORICAL_DRUGS, CATEGORICAL_NON_DRUGS, KEEP_CATEGORICAL_NON_DRUGS,
         FAIRNESS_COLUMNS (list[str]): The column lists used by feature selection,
         modelling and the fairness check.
