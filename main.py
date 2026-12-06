@@ -38,7 +38,7 @@ if __name__ == '__main__':
     df_id_maps = load_id_maps(IDS_MAPING_CSV)
 
     #Pre Processing
-    X, y_raw = build_clean_table(df_diabetes, df_id_maps, EXPIRED_HOSPICE_IDS)
+    X, y_raw = build_clean_table(df_diabetes, df_id_maps, drop_expired=True)
 
     #Split data by patient_nbr grouping by "patient_nbr".
     #Usage of 
