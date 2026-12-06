@@ -1,7 +1,9 @@
 # %%
 import pandas as pd
+import joblib
 
 from sklearn.base import clone
+from sklearn.pipeline import Pipeline
 from src.preprocessing import (build_clean_table, load_id_maps, make_target, split_by_patient, LearnedPreprocessor, EXPIRED_HOSPICE_IDS)
 from src.features import (build_pipeline_random_forest, tune_random_forest, evaluate)
 from src.config import (
@@ -14,6 +16,7 @@ from src.config import (
     CLEAN_CSV_TARGET_TEST,
     CLEAN_CSV_GROUP_COL,
     IDS_MAPING_CSV,
+    MODEL_FILE
 )
 
 if __name__ == '__main__':
@@ -148,10 +151,27 @@ if __name__ == '__main__':
     y_train_val = pd.concat([y_train, y_val], axis=0)
     final_preprocessor = LearnedPreprocessor().fit(X_train_val_raw)
 
-    X_train_val = final_preprocessor.transform(X_train_val_raw).drop(columns="patient_nbr")
-    X_test_final = final_preprocessor.transform(X_test).drop(columns="patient_nbr")
-    final_model = clone(model).fit(X_train_val, y_train_val)
+    final_model = Pipeline(
+        [
+            ("learned_preprocessor", final_preprocessor),
+            ("classifier_pipeline", clone(model)),
+        ]
+    ).fit(X_train_val_raw, y_train_val)
 
     test_proba, test_confusion_matrix, test_class_report = evaluate(
-        final_model, X_test_final, y_test, name="final test"
+        final_model, X_test, y_test, name="final test"
     )
+    
+    # Save the complete pipeline under the next available versioned filename.
+    MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    version = 1
+    while True:
+        versioned_model_file = MODEL_FILE.with_name(
+            f"{MODEL_FILE.stem}_v{version}{MODEL_FILE.suffix}"
+        )
+        if not versioned_model_file.exists():
+            break
+        version += 1
+
+    joblib.dump(final_model, versioned_model_file)
+    print(f"Saved model version {version}: {versioned_model_file}")
