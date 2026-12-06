@@ -1,12 +1,13 @@
 """Turn a table into what a model needs: X (the inputs) and y (the target)."""
 
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from sklearn.preprocessing import MinMaxScaler, OneHotEncoder
+from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder
 from sklearn.pipeline import make_pipeline
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.compose import make_column_transformer
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, GroupKFold
 from sklearn.metrics import (
@@ -59,6 +60,27 @@ def build_pipeline_random_forest(num_cols, cat_cols, **model_params):
     return make_pipeline(
         preprocessor,
         RandomForestClassifier(**model_params),
+    )
+
+
+def build_pipeline_hist_gradient_boosting(num_cols, cat_cols, **model_params):
+    """Build an ordinal-encoding and HistGradientBoosting pipeline ready to fit.
+
+    Categorical columns come first, as ordinal codes the model treats as native
+    categories (unseen categories become missing). Numeric columns pass through.
+    ``model_params`` are passed to ``HistGradientBoostingClassifier``.
+    """
+    preprocessor = make_column_transformer(
+        (OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan), cat_cols),
+        ("passthrough", num_cols),
+        remainder="drop",  # Unlisted columns (such as patient_nbr) are excluded.
+    )
+    model_params.setdefault("categorical_features", list(range(len(cat_cols))))
+    model_params.setdefault("early_stopping", False)
+    model_params.setdefault("random_state", SEED)
+    return make_pipeline(
+        preprocessor,
+        HistGradientBoostingClassifier(**model_params),
     )
 
 
