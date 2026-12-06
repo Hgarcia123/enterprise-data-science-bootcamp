@@ -17,6 +17,10 @@ Attributes:
     SEED (int): The random seed. One number for the whole project, so that
         results can be reproduced.
     TARGET (str): The target column: 1 = readmitted within 30 days, 0 = not.
+    RF_PARAMS (dict): The final random forest's settings, found once by the search.
+    THRESHOLD (float): The decision threshold: flag a discharge if its score is >= this.
+    TUNE (bool): True re-runs the random forest search in `main.py`; False uses RF_PARAMS.
+    RUN_FINAL_TEST (bool): True lets `main.py` score the test set (once, at Step F6).
     NUMERIC, CATEGORICAL_DRUGS, CATEGORICAL_NON_DRUGS, KEEP_CATEGORICAL_NON_DRUGS,
         FAIRNESS_COLUMNS (list[str]): The column lists used by feature selection,
         modelling and the fairness check.
@@ -46,6 +50,19 @@ GENERATED = PROJECT / "reports" / "generated"
 
 SEED = 81
 TARGET = "readmitted"
+
+# Final model: random forest (team decision, 6 Dec).
+# Found once on 6 Dec by main.py's search (tune_random_forest: n_iter=20, GroupKFold 5 folds,
+# PR-AUC on train): CV PR-AUC 0.2124 +/- 0.0077.
+RF_PARAMS = {
+    "n_estimators": 300,
+    "max_depth": 10,
+    "min_samples_leaf": 5,
+    "max_features": 0.5,
+}
+THRESHOLD = 0.5  # team decision, 6 Dec
+TUNE = False  # True re-runs the search; False uses RF_PARAMS
+RUN_FINAL_TEST = True  # test scored once, 6 Dec, after team approval of PR 1
 
 # CATEGORIZE VARIABLES
 

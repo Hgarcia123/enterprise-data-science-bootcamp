@@ -16,7 +16,11 @@ from src.config import (
     CLEAN_CSV_TARGET_TEST,
     CLEAN_CSV_GROUP_COL,
     IDS_MAPING_CSV,
-    MODEL_FILE
+    MODEL_FILE,
+    RF_PARAMS,
+    THRESHOLD,
+    TUNE,
+    RUN_FINAL_TEST,
 )
 
 if __name__ == '__main__':
@@ -34,7 +38,7 @@ if __name__ == '__main__':
     df_id_maps = load_id_maps(IDS_MAPING_CSV)
 
     #Pre Processing
-    X, y_raw = build_clean_table(df_diabetes, df_id_maps, EXPIRED_HOSPICE_IDS)
+    X, y_raw = build_clean_table(df_diabetes, df_id_maps, drop_expired=True)
 
     #Split data by patient_nbr grouping by "patient_nbr".
     #Usage of 
@@ -90,10 +94,10 @@ if __name__ == '__main__':
 
     #FEATURES SELECTED
     NUM_FEATURES = [
-        # "number_diagnoses",
+        "number_diagnoses",
         "number_emergency",
         "number_inpatient",
-        # "time_in_hospital",
+        "time_in_hospital",
         "num_medications",
         "num_procedures",
         "num_lab_procedures",
@@ -118,18 +122,24 @@ if __name__ == '__main__':
     ]   
     ###SELECTED ALGORITHM: RANDOM FOREST###
 
-    #Setup Pipeline for Random Forest
-    pipeline_dt = build_pipeline_random_forest(num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES)
+    if TUNE:
+        #Setup Pipeline for Random Forest
+        pipeline_dt = build_pipeline_random_forest(num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES)
 
-    ###Apply hyperparameter tunning and fit model to training dataset
-    search = tune_random_forest(
-        pipeline_dt,
-        X_train_p,
-        y_train,
-        groups=X_train_groups,
-    )
+        ###Apply hyperparameter tunning and fit model to training dataset
+        search = tune_random_forest(
+            pipeline_dt,
+            X_train_p,
+            y_train,
+            groups=X_train_groups,
+        )
 
-    model = search.best_estimator_
+        model = search.best_estimator_
+    else:
+        # Fixed settings from config.RF_PARAMS (found once by the search above), fit on train.
+        model = build_pipeline_random_forest(
+            num_cols=NUM_FEATURES, cat_cols=CAT_FEATURES, **RF_PARAMS
+        ).fit(X_train_p, y_train)
 
     print(f"""Hyperparamters best estimated for model:\n{model}""")
     #Evaluate model by obtaining following metrics
@@ -142,7 +152,7 @@ if __name__ == '__main__':
 
     # Use validation for model assessment and any model/threshold decisions.
     val_proba, val_confusion_matrix, val_class_report = evaluate(
-        model, X_val_p, y_val, name="validation"
+        model, X_val_p, y_val, threshold=THRESHOLD, name="validation"
     )
 
     # Once model selection is complete, refit on train + validation. Test remains
@@ -158,10 +168,6 @@ if __name__ == '__main__':
         ]
     ).fit(X_train_val_raw, y_train_val)
 
-    test_proba, test_confusion_matrix, test_class_report = evaluate(
-        final_model, X_test, y_test, name="final test"
-    )
-    
     # Save the complete pipeline under the next available versioned filename.
     MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
     version = 1
@@ -175,3 +181,10 @@ if __name__ == '__main__':
 
     joblib.dump(final_model, versioned_model_file)
     print(f"Saved model version {version}: {versioned_model_file}")
+
+    if RUN_FINAL_TEST:
+        test_proba, test_confusion_matrix, test_class_report = evaluate(
+            final_model, X_test, y_test, threshold=THRESHOLD, name="final test"
+        )
+    else:
+        print("Test set not evaluated (RUN_FINAL_TEST = False)")
