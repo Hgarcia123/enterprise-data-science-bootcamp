@@ -1,3 +1,5 @@
+"""Feature-selection helpers: chi-square tests, variance, RFE, Lasso, tree importance and the 2-of-3 decision."""
+
 import pandas as pd
 import numpy as np
 
@@ -12,6 +14,7 @@ from src.config import SEED
 
 
 def apply_chisquare(X_col, y, var, alpha=0.05):
+    """Chi-square test of one column against the target; print the verdict, return True if p < alpha."""
     df_observed = pd.crosstab(y, X_col)
     chi2, p, dof, expected = stats.chi2_contingency(df_observed.values)
     if p < alpha:
@@ -22,6 +25,12 @@ def apply_chisquare(X_col, y, var, alpha=0.05):
     return p < alpha
 
 def apply_chiquare_bonferroni(X_train, y_train, features:list, alpha=0.05):
+    """Chi-square test of each feature against the target, with a Bonferroni alpha (alpha / n features).
+
+    Returns:
+        A table with p_value (rounded to 4 decimals), min_expected (the test is reliable if
+        >= 5) and significant_bonferroni, sorted by p_value.
+    """
     ALPHA = alpha / len(features)
 
     rows = []
@@ -42,11 +51,13 @@ def apply_chiquare_bonferroni(X_train, y_train, features:list, alpha=0.05):
     return drug_summary
 
 def apply_variance(X_train_col, var_name):
+    """Print and return the variance of one column."""
     variance = X_train_col.var()
     print(f"{var_name:45s}: {variance:.4f}")
     return variance
 
 def cor_heatmap(cor, title, figsize):
+    """Draw the lower triangle of a correlation matrix as a heatmap."""
     fig, ax = plt.subplots(figsize=figsize)
     mask = np.triu(np.ones_like(cor, dtype=bool))
     sns.heatmap(
@@ -59,6 +70,7 @@ def cor_heatmap(cor, title, figsize):
     plt.show()
 
 def rfe_wrapper(X_train_scaled, y_train,n_features_to_select=None, max_iter=1000):
+    """Recursive feature elimination with a balanced logistic regression; print the result, return the support mask."""
 
     #1-D array for training target data
     y_train = y_train["readmitted"]
@@ -88,11 +100,13 @@ def rfe_wrapper(X_train_scaled, y_train,n_features_to_select=None, max_iter=1000
     return rfe_support
 
 def variance_method(X_train_col, var_name):
+    """Print and return the variance of one column."""
     variance = X_train_col.var()
     print(f"{var_name:45s}: {variance:.4f}")
     return variance
 
 def lasso_regularization(X_train_scaled, y_train, cv, max_iter):
+    """Fit LassoCV on the scaled training data (alpha chosen by cross-validation)."""
 
     #1-D array for training target data
     y_train = y_train["readmitted"]
@@ -108,6 +122,7 @@ def lasso_regularization(X_train_scaled, y_train, cv, max_iter):
     return lasso
 
 def lasso_coefficients(lasso:LassoCV, num_only_cols):
+    """Plot and print the non-zero Lasso coefficients; return all coefficients, largest first."""
     
     lasso_coef = (
     pd.Series(lasso.coef_, index=num_only_cols)
@@ -134,6 +149,10 @@ def lasso_coefficients(lasso:LassoCV, num_only_cols):
     return lasso_coef
 
 def decision_tree(X_train, X_val, y_train):
+    """Fit a decision tree on train, plot its non-zero importances and return them.
+
+    Boolean columns of X_train and X_val are converted to int in place.
+    """
     from sklearn.tree import DecisionTreeClassifier
 
     # # One-hot encode the two remaining categorical features
@@ -177,6 +196,11 @@ def decision_tree(X_train, X_val, y_train):
 # Collapse dummy columns back to their original feature name for readability
 
 def apply_feature_selection(df, df_val, dt_importances, rfe_support, lasso_coef, cols_keep, cols_remove=[], lvl_importance=0.01):
+    """Keep the columns chosen by at least 2 of 3 methods (tree importance, RFE, Lasso).
+
+    Columns in cols_remove are dropped regardless. Returns the train and validation tables
+    without the dropped columns.
+    """
 
     # Build a combined evidence table
     dt_keep_set = set(dt_importances[dt_importances >= lvl_importance].index)

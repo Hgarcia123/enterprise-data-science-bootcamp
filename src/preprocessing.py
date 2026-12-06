@@ -1,23 +1,8 @@
-"""Preprocessing steps for the Diabetes 130-US hospitals readmission project.
+"""Preprocessing for the Diabetes 130-US hospitals readmission project.
 
-This module holds, so far:
-- the medication block: turns the 23 raw drug columns into 4 engineered
-  count/flag features and drops the drugs that are too rare to model on their own;
-- the sociodemographic block: race, gender, age and weight;
-- the diagnoses block: ICD-9 codes grouped, number_diagnoses capped;
-- the lab results block: tests not performed labelled "Not measured";
-- the medication summary block: change and diabetesMed recoded to 1/0;
-- the administrative block: admission/discharge ids decoded with IDS_mapping.csv
-  and grouped (fixed rules only; the learned groupings come later);
-- the utilization block: 3 features from the visit counts and the stay;
-- build_clean_table: the fixed-rule blocks in order, giving one table X and y.
-- make_target and split_by_patient: the 0/1 target and the train / validation /
-  test split grouped by patient;
-- LearnedPreprocessor: the learned steps (caps, "<1% -> Other", discharge
-  grouping), fitted on the training set only, then the utilization features.
-
-The constants and the logic come from `notebooks/diabetes_predictive_model.ipynb`
-(Medications section, and the Data Preprocessing part for the other blocks).
+Fixed-rule blocks (one function each), `build_clean_table` that applies them in order,
+`make_target`, `split_by_patient`, and `LearnedPreprocessor` for the steps fitted on the
+training set only. The logic comes from `notebooks/diabetes_predictive_model.ipynb`.
 """
 
 import numpy as np
@@ -125,24 +110,11 @@ TARGET_COL = "readmitted"
 POSITIVE_CLASS = "<30"
 
 def build_med_features(df, drug_cols=DRUG_COLS, med_drop=MED_DROP):
-    """Build engineered medication features from the drug columns.
-
-    Args:
-        df: DataFrame holding every column in `drug_cols`, with values
-            "No", "Steady", "Up" or "Down". It is not modified.
-        drug_cols: the drug columns to read (default: the 23 in DRUG_COLS).
-            Must include "insulin".
-        med_drop: the rare drugs dropped by the 1% rule (default: MED_DROP).
+    """Count-and-flag features from the drug columns.
 
     Returns:
-        A new DataFrame with the same index as df and 4 columns:
-        - n_meds_taken: how many drug columns are not "No" (Steady, Up or Down).
-        - n_dose_changes: how many drug columns are "Up" or "Down"
-          (dose changed this encounter).
-        - n_other_meds: how many of the `med_drop` drugs are not "No"; keeps the
-          rare drugs dropped by the 1% rule in the data as a count.
-        - on_insulin_only: True when insulin is not "No" and no other drug
-          column is taken.
+        A DataFrame (same index) with n_meds_taken (drugs not "No"), n_dose_changes
+        ("Up" or "Down"), n_other_meds (rare `med_drop` drugs taken) and on_insulin_only.
     """
     taking = df[drug_cols] != "No"
     feats = pd.DataFrame(index=df.index)
@@ -156,30 +128,14 @@ def build_med_features(df, drug_cols=DRUG_COLS, med_drop=MED_DROP):
 
 
 def preprocess_medications(df):
-    """Apply the medication preprocessing block.
+    """Add the 4 medication features, then drop the 15 rare drugs (MED_DROP).
 
-    Steps:
-    1. Check that all 23 DRUG_COLS are present; a KeyError naming the missing
-       columns is raised otherwise.
-    2. Add the 4 engineered features from `build_med_features` as ints
-       (n_meds_taken, n_dose_changes, n_other_meds, on_insulin_only). They are
-       built from ALL 23 drug columns, before anything is dropped, so the
-       information in the rare drugs is not lost.
-    3. Drop the 15 MED_DROP columns. These drugs are taken by fewer than 1% of
-       encounters (two are "No" everywhere): too few users to estimate a reliable
-       readmission rate per level, so as separate columns they mostly add noise.
-       Their use still counts in the features from step 2.
-    4. Keep the 8 MED_KEEP drug columns unchanged, as the raw strings
-       "No"/"Steady"/"Up"/"Down". Encoding happens later, in the model pipeline.
-
-    Args:
-        df: DataFrame with the raw drug columns. It is not modified.
-
-    Returns:
-        A copy of df with the 4 features added and the MED_DROP columns removed.
+    The features use all 23 drugs, so the rare ones still count; the rare drugs are dropped
+    as columns because fewer than 1% of encounters take them, too few to learn from. The 8
+    MED_KEEP columns stay as text.
 
     Raises:
-        KeyError: if any of the DRUG_COLS columns is missing from df.
+        KeyError: if a drug column is missing.
     """
     missing = [col for col in DRUG_COLS if col not in df.columns]
     if missing:
@@ -193,35 +149,15 @@ def preprocess_medications(df):
 
 
 def preprocess_demographics(df):
-    """Apply the sociodemographic preprocessing block (race, gender, age, weight).
+    """Clean race, gender and age; drop weight.
 
-    Steps:
-    1. race: missing -> "Unknown". Labelled rather than imputed, to avoid
-       guessing a sensitive attribute (2.2% missing).
-    2. gender: "Unknown/Invalid" -> "Unknown". The 3 rows are kept and gender is
-       not inferred.
-    3. age: band label -> ordinal code 0-9 (AGE_ORDER position). Age is only
-       available in 10-year bands, and the code keeps their natural order.
-       Done once, from the raw labels: a value that is not a band label (for
-       example an age that was already encoded) raises an error instead of
-       silently becoming -1, which is how the notebook's double encoding went
-       unnoticed.
-    4. weight: dropped. It is 97% missing; the "recorded" flag
-       (weight_recorded, created here until 4 Dec) showed no link with
-       readmission (chi-square on train, p = 0.97), so neither is kept (team
-       decision, 4 Dec).
-
-    Args:
-        df: DataFrame with the raw race, gender, age and weight columns.
-            It is not modified.
-
-    Returns:
-        A copy of df (same index) with race, gender and age cleaned and weight
-        removed.
+    race missing and gender "Unknown/Invalid" become "Unknown" (a sensitive attribute is
+    labelled, not guessed). age band -> ordinal code 0-9, to keep the order. weight is
+    dropped: 97% missing, and whether it was recorded showed no link with readmission
+    (p = 0.97).
 
     Raises:
-        ValueError: if any age value is not one of the AGE_ORDER band labels;
-            the message names the values.
+        ValueError: if an age value is not a band label (e.g. already encoded).
     """
     out:pd.DataFrame = df.copy()
     out["race"] = out["race"].fillna("Unknown")
@@ -240,21 +176,10 @@ def preprocess_demographics(df):
 
 
 def group_icd9(code):
-    """Map one ICD-9 code to one of the diagnosis groups of Strack et al. (2014).
+    """Map one ICD-9 code to its diagnosis group (Strack et al., 2014).
 
-    The groups follow the Project Guide: Circulatory (390-459, 785), Respiratory
-    (460-519, 786), Digestive (520-579, 787), Diabetes (250.xx), Injury (800-999),
-    Musculoskeletal (710-739), Genitourinary (580-629, 788), Neoplasms (140-239),
-    and Other for everything else. Only the integer part of the code is used
-    (250.83 -> 250).
-
-    Args:
-        code: an ICD-9 code as a string (e.g. "428", "250.83", "V57") or a
-            missing value.
-
-    Returns:
-        The group name. "Missing" for a missing code; "Other" for supplementary
-        codes starting with V or E, which are not numeric.
+    Circulatory, Respiratory, Digestive, Diabetes, Injury, Musculoskeletal, Genitourinary,
+    Neoplasms, otherwise "Other" (also V/E codes); "Missing" for a missing code.
     """
     # Missing code
     if pd.isna(code):
@@ -286,27 +211,11 @@ def group_icd9(code):
 
 
 def preprocess_diagnoses(df):
-    """Apply the diagnoses preprocessing block (diag_1-3, number_diagnoses).
+    """Group diag_1-3 into diag_*_group and cap number_diagnoses at 10.
 
-    Steps:
-    1. diag_1, diag_2, diag_3 -> diag_1_group, diag_2_group, diag_3_group with
-       `group_icd9`. Each column has 700+ distinct ICD-9 codes, too many to use
-       directly; the 9 clinical groups of Strack et al. (2014) keep the meaning.
-       Missing codes become their own group, "Missing".
-    2. Drop the raw diag_1, diag_2, diag_3 (after grouping): they are replaced
-       by the _group columns.
-    3. number_diagnoses capped at 10 (values 10-16 become 10). The range is
-       1-16 with a strong spike at 9 (about 49%) and very few encounters above 9,
-       probably a recording limit in older systems; 10 then means "10 or more",
-       kept separate from 9.
-
-    Args:
-        df: DataFrame with the raw diag_1, diag_2, diag_3 and number_diagnoses
-            columns. It is not modified.
-
-    Returns:
-        A copy of df (same index) with the 3 _group columns added, the 3 raw
-        diagnosis columns removed and number_diagnoses capped at 10.
+    700+ ICD-9 codes per column are too many to use directly, so they become 9 clinical
+    groups (the raw codes are dropped). Values above 10 are rare (probably a recording
+    limit), so 10 means "10 or more".
     """
     out:pd.DataFrame = df.copy()
     for col in DIAG_COLS:
@@ -317,26 +226,10 @@ def preprocess_diagnoses(df):
 
 
 def preprocess_labs(df):
-    """Apply the lab results preprocessing block (max_glu_serum, A1Cresult).
+    """Label tests not performed ("None" or missing) as "Not measured".
 
-    Step: in both columns, "None" and missing values -> "Not measured".
-    "None" means the test was not performed (about 95% of encounters for
-    max_glu_serum and 83% for A1Cresult). It is labelled rather than imputed,
-    because whether a test was ordered may itself be informative. Both columns
-    stay text categories (">200", ">300", "Norm", "Not measured" and ">7", ">8",
-    "Norm", "Not measured"); they are encoded later, in the modelling pipeline.
-
-    Missing values (NaN) are also mapped, as in the notebook, although with
-    `keep_default_na=False` the raw file has none: the absent tests are the
-    string "None".
-
-    Args:
-        df: DataFrame with the raw max_glu_serum and A1Cresult columns.
-            It is not modified.
-
-    Returns:
-        A copy of df (same index) with "None"/missing replaced by "Not measured"
-        in the 2 lab columns.
+    Applies to max_glu_serum and A1Cresult. Labelled rather than imputed, because whether a
+    test was ordered may itself be informative.
     """
     out:pd.DataFrame = df.copy()
     for col in LAB_COLS:
@@ -345,29 +238,12 @@ def preprocess_labs(df):
 
 
 def preprocess_medication_summary(df):
-    """Apply the medication summary preprocessing block (change, diabetesMed).
+    """Recode change (Ch/No) and diabetesMed (Yes/No) to 1/0.
 
-    Step: recode both binary columns to 1/0 so the models can use them directly:
-    change "Ch" -> 1, "No" -> 0 (diabetes medication changed during the
-    encounter); diabetesMed "Yes" -> 1, "No" -> 0 (any diabetes medication
-    prescribed). Both have no missing values in the raw data.
-
-    Any other value raises an error. The notebook's `.map()` would silently turn
-    it into NaN (and needed a separate check cell); here it fails loudly.
-
-    diabetesMed is KEPT for now, although it is identical to n_meds_taken > 0
-    (see the Medications EDA): dropping it is a team decision still pending.
-
-    Args:
-        df: DataFrame with the raw change and diabetesMed columns.
-            It is not modified.
-
-    Returns:
-        A copy of df (same index) with change and diabetesMed as int 1/0.
+    diabetesMed is not a model input: it is identical to n_meds_taken > 0.
 
     Raises:
-        ValueError: if change or diabetesMed holds a value other than the
-            expected ones; the message names the column and the values.
+        ValueError: on any other value (instead of a silent NaN).
     """
     out:pd.DataFrame = df.copy()
     for col, codes in MED_SUMMARY_CODES.items():
@@ -383,28 +259,14 @@ def preprocess_medication_summary(df):
 
 
 def load_id_maps(path):
-    """Read IDS_mapping.csv into one id -> description map per admin id column.
+    """Read IDS_mapping.csv into one id -> description Series per admin id column.
 
-    The file holds 3 tables one after the other (admission_type_id,
-    discharge_disposition_id, admission_source_id). Each starts with its own
-    header row ("<name>,description") and is separated from the next by a blank
-    row (","). The file is read as the notebook does (no header, 2 columns,
-    pandas' default missing values), so "NULL" descriptions become missing, as
-    today.
-
-    Unlike the notebook, the last row of every table is kept: the notebook
-    dropped the last row of each table to remove the blank separator, but the
-    last table has no separator after it, so it lost admission source 26
-    ("Transfer from Hospice"). Here the blank rows are removed instead.
-
-    Args:
-        path: path to IDS_mapping.csv.
+    Blank separator rows are removed (dropping each table's last row, as the notebook did,
+    lost admission source 26). "NULL" descriptions become missing.
 
     Returns:
-        A dict with keys "admission_type_id", "discharge_disposition_id" and
-        "admission_source_id". Each value is a Series indexed by the integer id,
-        holding the description with surrounding spaces removed (missing for
-        "NULL").
+        dict with keys "admission_type_id", "discharge_disposition_id" and
+        "admission_source_id"; each value is a Series indexed by the integer id.
     """
     raw = pd.read_csv(path, header=None, names=range(2), delimiter=",")
     raw = raw[raw[0].notna()]  # drop the blank separator rows
@@ -422,40 +284,20 @@ def load_id_maps(path):
 
 
 def preprocess_admin(df, id_maps):
-    """Apply the administrative preprocessing block (fixed rules only).
+    """Decode the 3 admin ids into names and apply the fixed groupings.
 
-    Steps:
-    1. admission_type_id, admission_source_id, discharge_disposition_id ->
-       admission_type_name, admission_source_name, discharge_disposition_name,
-       looked up in `id_maps`; the 3 _id columns are dropped. The ids are codes
-       with no order, so the names are kept as categories (one-hot encoded in the
-       modelling pipeline). Done with .map(), so the encounter_id index is kept
-       (the notebook's .merge() reset it to 0..n-1).
-    2. Admission type and source: "Not Mapped", "Not Available" and missing
-       (ids with a NULL description) -> "Unknown"; these labels carry no
-       information, so they are treated as missing.
-    3. Admission source: every name containing "Transfer from" -> "Transfer from
-       a healthcare facility", to reduce cardinality (the transfer sources are
-       small and similar).
-    4. Discharge: "Not Mapped" and missing -> "Unknown"; every name containing
-       "expired" or "hospice" -> "Expired/Hospice". These patients cannot be
-       readmitted and can bias the model; they are only grouped here (removing
-       the rows is a separate, optional step).
-    5. medical_specialty and payer_code: missing -> "Unknown". Inferring them is
-       not worth it (weak correlation with the other variables, risk of bias).
+    - ids -> admission_type_name, admission_source_name, discharge_disposition_name (ids dropped);
+    - "Not Mapped", "Not Available" and missing -> "Unknown" (no information);
+    - rare admission types, sources and discharges -> "Others", and all transfer sources ->
+      one group, so categories are fewer and larger;
+    - expired / hospice discharges -> "Expired/Hospice";
+    - medical_specialty and payer_code missing -> "Unknown".
 
-    Not done here: grouping discharge names with fewer than 3,000 rows, and
-    medical_specialty / payer_code values under 1% -> "Other". Those thresholds
-    are learned from the data, so they are fitted on the training set later.
+    The groupings that depend on the data (<1%, small discharge names) are in
+    `LearnedPreprocessor`.
 
     Args:
-        df: DataFrame with the 3 raw _id columns, medical_specialty and
-            payer_code. It is not modified.
-        id_maps: the dict returned by `load_id_maps`.
-
-    Returns:
-        A copy of df (same index) with the 3 _name columns added, the 3 _id
-        columns removed and the rules above applied.
+        id_maps: the dict from `load_id_maps`.
     """
     out:pd.DataFrame = df.copy()
     for id_col, name_col in ADMIN_ID_COLS.items():
@@ -526,35 +368,13 @@ UTILIZATION_INPUT_COLS = [
 
 
 def add_utilization_features(df):
-    """Add the 3 utilization features (utilization history and current stay).
+    """Add total_prior_visits, lab_procedures_per_day and is_prior_inpatient.
 
-    Features:
-    - total_prior_visits = number_outpatient + number_emergency + number_inpatient
-      (int): the patient's whole utilization history in one number.
-    - lab_procedures_per_day = num_lab_procedures / time_in_hospital (float):
-      how many lab procedures per day of stay, a sign of how severe the
-      patient's condition is.
-    - is_prior_inpatient = 1 if number_inpatient > 0, else 0 (int): whether the
-      patient was admitted to hospital before, again a sign of severity.
-
-    Order in the pipeline: as in the notebook, these features are built AFTER
-    the 99th-percentile caps on number_outpatient, number_emergency,
-    number_inpatient, num_lab_procedures and num_medications. So
-    total_prior_visits sums capped counts and lab_procedures_per_day uses the
-    capped num_lab_procedures. The caps themselves are a learned step (fitted on
-    the training set) and are not applied here; neither is scaling.
-
-    Args:
-        df: DataFrame with the columns in UTILIZATION_INPUT_COLS. It is not
-            modified.
-
-    Returns:
-        A copy of df (same index) with the 3 features added.
+    Called after the caps (in `LearnedPreprocessor.transform`), as in the notebook.
 
     Raises:
-        KeyError: if any input column is missing; the message names them.
-        ValueError: if time_in_hospital has a 0 or a missing value (no silent
-            division by zero).
+        KeyError: if an input column is missing.
+        ValueError: if time_in_hospital is 0 or missing (no silent division by zero).
     """
     missing = [col for col in UTILIZATION_INPUT_COLS if col not in df.columns]
     if missing:
@@ -576,44 +396,19 @@ def add_utilization_features(df):
 
 
 def build_clean_table(df_raw, id_maps, drop_expired=True):
-    """Apply every fixed-rule block and return one table X plus the target y.
+    """Apply every fixed-rule block in order and return (X, y).
 
-    Order:
-    1. Split off the target: y = the raw readmitted column, unchanged (3 classes
-       "NO", ">30", "<30", as in the notebook; not binarised here). It is removed
-       from X.
-    2. If drop_expired: remove the encounters whose RAW discharge_disposition_id
-       is in EXPIRED_HOSPICE_IDS, from X and y together. Done first, on the raw
-       ids (not the decoded names), so that every later step, and every learned
-       step fitted afterwards, only sees patients who could be readmitted.
-    3. The block functions, in this order: preprocess_demographics,
-       preprocess_diagnoses, preprocess_labs, preprocess_medication_summary,
-       preprocess_medications, preprocess_admin.
-
-    Not done here (all Step A5, fitted on the training set only): the
-    99th-percentile caps, "<1% -> Other" for medical_specialty and payer_code,
-    the discharge grouping of names with fewer than 3,000 rows, and scaling.
-    The utilization features (`add_utilization_features`) are not added either,
-    because in the notebook they are built AFTER the caps.
-
-    patient_nbr stays in X: it is NOT a feature, it is kept only to split the
-    data by patient (Step A5/B3) so that one patient is never in two sets. It
-    must be removed before modelling.
+    y is the raw 3-class readmitted column. If drop_expired, expired / hospice encounters
+    are removed first, on the raw ids, because they cannot be readmitted. patient_nbr stays
+    in X for the grouped split only; it is not a model input.
 
     Args:
-        df_raw: the raw diabetic_data table as loaded in the notebook
-            (na_values="?", keep_default_na=False), indexed by encounter_id.
-            It is not modified.
-        id_maps: the dict returned by `load_id_maps`.
-        drop_expired: remove the expired/hospice encounters (default True).
-
-    Returns:
-        (X, y): X is one DataFrame indexed by encounter_id with every block
-        applied; y is the readmitted Series with the same index.
+        df_raw: the raw table (na_values="?", keep_default_na=False), indexed by encounter_id.
+        id_maps: the dict from `load_id_maps`.
+        drop_expired: remove the expired / hospice encounters (default True).
 
     Raises:
-        ValueError: if the index of df_raw has duplicates, or if X and y end up
-            with different indexes.
+        ValueError: if the index has duplicates, or X and y end with different indexes.
     """
     if not df_raw.index.is_unique:
         dups = df_raw.index[df_raw.index.duplicated()].unique()[:5].tolist()
@@ -639,23 +434,10 @@ def build_clean_table(df_raw, id_maps, drop_expired=True):
 
 
 def make_target(y):
-    """Turn the 3-class readmitted column into the binary target: 1 = "<30", else 0.
-
-    The business question (problem statement) is readmission within 30 days, so
-    "<30" is the positive class (1). ">30" (readmitted later) and "NO" (not
-    readmitted) both count as 0: a readmission after 30 days is not what the
-    hospital wants to prevent here.
-
-    Args:
-        y: Series with the raw readmitted values "NO", ">30", "<30". It is not
-            modified.
-
-    Returns:
-        A Series of int 0/1 with the same index and name as y.
+    """Binary target: 1 = readmitted within 30 days ("<30"), 0 = ">30" or "NO".
 
     Raises:
-        ValueError: if y holds a missing value or a value other than the three
-            above; the message names the values.
+        ValueError: on any other or missing value.
     """
     expected = ["NO", ">30", POSITIVE_CLASS]
     unexpected = ~y.isin(expected)
@@ -666,39 +448,17 @@ def make_target(y):
 
 
 def split_by_patient(X, y, groups, val_size=0.2, test_size=0.2, random_state=SEED):
-    """Split X and y into train / validation / test, grouped by patient.
+    """Split X and y into train / validation / test (default 60/20/20), grouped by patient.
 
-    Why grouped: the data has 71,518 patients for 101,766 encounters, so many
-    patients have several encounters. If the same patient were in train and in
-    test, the model could learn that patient's history and look better on test
-    than it would on new patients (leakage). So every patient's encounters go to
-    exactly one set.
-
-    How: scikit-learn's GroupShuffleSplit, in two passes. First the test set is
-    taken off (test_size of the patients); then the validation set is taken from
-    the rest, with its share adjusted to val_size / (1 - test_size), so the final
-    proportions are about (1 - val_size - test_size) / val_size / test_size. The
-    shares are of patients, so the shares of rows are close but not exact.
-
-    The proportions are a team decision still pending; the default is 60/20/20.
-
-    Args:
-        X: feature table (index encounter_id). It is not modified.
-        y: target Series with the same index as X.
-        groups: the patient of each row (e.g. X["patient_nbr"]), a Series with
-            the same index as X.
-        val_size: share of patients in the validation set (default 0.2).
-        test_size: share of patients in the test set (default 0.2).
-        random_state: seed for both passes (default SEED = 81, the team seed); the
-            same seed gives the same split.
+    Each patient's encounters go to one set only, so the model is never scored on patients
+    it has already seen (leakage). The shares are of patients, so row shares are close but
+    not exact.
 
     Returns:
-        X_train, X_val, X_test, y_train, y_val, y_test: rows of X and y, each
-        keeping its index, in the order of X.
+        X_train, X_val, X_test, y_train, y_val, y_test.
 
     Raises:
-        ValueError: if y or groups do not have the same index as X, or the sizes
-            are not between 0 and 1 with val_size + test_size < 1.
+        ValueError: if the indexes differ or the sizes are not valid.
     """
     if not (y.index.equals(X.index) and groups.index.equals(X.index)):
         raise ValueError("split_by_patient: X, y and groups must have the same index")
@@ -739,56 +499,19 @@ DISCHARGE_GROUP_NAME = "Discharged to another health institution"
 
 
 class LearnedPreprocessor(BaseEstimator, TransformerMixin):
-    """The learned preprocessing steps, fitted on the training set only.
+    """Preprocessing steps learned from the training set only.
 
-    Steps (Henrique's, from the notebook's Data Preprocessing part):
-    1. Caps: each column in cap_cols is clipped at its cap_quantile (99th
-       percentile). A few encounters have very large counts (e.g. 42 outpatient
-       visits); the cap limits their weight without removing rows.
-    2. Rare categories: in each rare_cols column, categories with a share of rows
-       below rare_min_share (1%) become "Other". medical_specialty has 70+
-       values, most very small; the few frequent ones are kept. As in the
-       notebook, the share is a percentage rounded to 2 decimals before the
-       comparison. "Unknown" is a category like any other here.
-    3. Discharge grouping: discharge names that contain "discharged" or
-       "transferred" and have a share below discharge_min_share become
-       "Discharged to another health institution". The notebook's rule is
-       "fewer than 3,000 rows" on all 101,766 rows; as a count it would change
-       meaning on a smaller set (the training set has about 60% of the rows), so
-       it is kept as the same share, 3,000 / 101,766 (about 2.95%).
-    4. The utilization features (`add_utilization_features`), built AFTER the
-       caps, as in the notebook.
+    1. Caps cap_cols at their 99th percentile, limiting extreme counts without dropping rows.
+    2. Categories below 1% of rows in rare_cols -> "Other" (medical_specialty has 70+ values).
+    3. Small discharge names matching "discharged|transferred" -> one group (the same share
+       as the notebook's "fewer than 3,000 rows").
+    4. Adds the utilization features, after the caps.
 
-    Why learned, and why train only: a percentile, a list of frequent
-    categories and a list of small discharge names are all computed from the
-    data. If they were computed on all rows (as the notebook does, before any
-    split), the validation and test rows would help decide them, and the scores
-    on those sets would be slightly optimistic. Here `fit` sees only the
-    training rows; `transform` applies the same values to any set. A category
-    seen only outside the training set is treated as rare: "Other" for the
-    rare_cols, and grouped for a discharge name matching the pattern.
+    Fitted on train only, so validation and test do not influence the cut-offs; a category
+    not seen in train is treated as rare. Scaling is left to the model pipelines.
 
-    Not here: scaling. Only some models need it (distance-based or
-    regularised), so it goes inside the model pipelines (Phase B), fitted with
-    the model on the training data. The notebook's `scale_columns` was never
-    called.
-
-    Parameters:
-        cap_cols: columns to cap (default CAP_COLS, the notebook's 5).
-        cap_quantile: the cap's quantile (default 0.99).
-        rare_cols: columns where rare categories become "Other".
-        rare_min_share: smallest share of rows a category needs to be kept
-            (default 0.01).
-        discharge_min_share: smallest share of rows a matching discharge name
-            needs to stay on its own (default 3000 / 101766).
-
-    Learned attributes (after fit):
-        caps_: dict column -> cap value.
-        kept_categories_: dict column -> sorted list of the categories kept.
-        discharge_kept_: sorted list of the matching discharge names kept on
-            their own (every other matching name is grouped).
-        discharge_grouped_: sorted list of the names grouped in the fit data
-            (for reporting only).
+    Attributes (after fit):
+        caps_, kept_categories_, discharge_kept_, discharge_grouped_.
     """
 
     def __init__(
@@ -806,15 +529,7 @@ class LearnedPreprocessor(BaseEstimator, TransformerMixin):
         self.discharge_min_share = discharge_min_share
 
     def fit(self, X, y=None):
-        """Learn the caps, the kept categories and the discharge grouping from X.
-
-        Args:
-            X: the training table (output of `build_clean_table`). Not modified.
-            y: ignored (present for the scikit-learn API).
-
-        Returns:
-            self.
-        """
+        """Learn the caps, the kept categories and the discharge grouping from X (train)."""
         self.caps_ = {col: X[col].quantile(self.cap_quantile) for col in self.cap_cols}
 
         self.kept_categories_ = {}
@@ -829,19 +544,7 @@ class LearnedPreprocessor(BaseEstimator, TransformerMixin):
         return self
 
     def transform(self, X):
-        """Apply the learned steps, then add the utilization features.
-
-        Args:
-            X: a table with the same columns as the fit data (train, validation
-                or test). Not modified.
-
-        Returns:
-            A copy of X (same index) with the caps, "Other" and the discharge
-            grouping applied and the 3 utilization features added.
-
-        Raises:
-            NotFittedError: if called before fit.
-        """
+        """Apply the learned steps to X, then add the utilization features."""
         check_is_fitted(self, "caps_")
         out:pd.DataFrame = X.copy()
         for col, cap in self.caps_.items():
