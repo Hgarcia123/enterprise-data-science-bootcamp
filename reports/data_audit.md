@@ -33,22 +33,6 @@ fitted on the training set only and then applied, unchanged, to validation and t
 - Effect: 101,766 → 99,343 encounters, 71,518 → 69,990 patients; <30 rate 11.16% → 11.39%.
 - It is a setting (`drop_expired=True`), so the model can be retrained with these rows kept
   and the results compared.
-- **Compared (`notebooks/random_forest_final.ipynb`, section 7).** The final forest was retrained
-  with these rows kept (same settings and inputs). The main split was kept unchanged: each
-  expired/hospice encounter went to its patient's set, and patients seen only there (1,538
-  encounters) were split by patient on their own, so no test patient was used for training.
-  On the same 19,894 validation rows:
-
-  | Expired / hospice | PR-AUC | ROC-AUC | Flagged at 0.5 | Caught | Recall | Precision |
-  |---|---|---|---|---|---|---|
-  | Removed (final model) | 0.223 | 0.665 | 6,785 (34.1%) | 1,259 | 0.553 | 0.186 |
-  | Kept | 0.224 | 0.665 | 7,214 (36.3%) | 1,310 | 0.576 | 0.182 |
-
-  The ranking is the same; keeping them only raises the scores a little, so 0.5 flags more
-  discharges (a change of workload, not a better model). The kept version flags **none** of
-  the 472 expired/hospice encounters in validation (mean score 9.1%), so they would not waste
-  follow-ups either. **Decision: keep removing them** (simpler, and these patients cannot
-  benefit from a follow-up).
 
 ## 3. Leakage check
 
@@ -366,7 +350,7 @@ uses all 12 kept columns except `age` as a category (it uses `age` as a number).
   - 15 numeric: Henrique's numeric list, the 3 utilization features and the 4 medication
     features.
   - Never inputs: `patient_nbr` (only to group the split and the cross-validation), `race` and
-    `gender` (fairness check only), `diabetesMed` (dropped).
+    `gender` (kept to check results by group), `diabetesMed` (dropped).
   - The raw admission / discharge ids in the numeric list are not used: the clean table has
     their names instead.
 - **Fitting:** everything learned (encoders, scalers, tuning) is fitted on train only, inside a
@@ -452,27 +436,11 @@ The team compared logistic regression (Sofia), a decision tree and a random fore
 |---|---|---|---|---|---|---|---|---|
 | 0.665 | 0.223 | 6,785 (34.1%) | 1,259 | 5,526 | 1,016 | 0.186 | 0.553 | 0.278 |
 
-In hospital terms: about 1 flagged patient in 5 is a real early readmission (vs 1 in 9 at random), and the hospital follows up **5.4 patients per readmission caught**. Notebook: `notebooks/random_forest_final.ipynb`, which reproduces `main.py`'s result exactly from the CSVs.
+In hospital terms: about 1 flagged patient in 5 is a real early readmission (vs 1 in 9 at random), and the hospital follows up **5.4 patients per readmission caught**.
 
-**Other thresholds, for context** (validation; threshold = score of the last patient inside each share):
+0.5 flags about a third of discharges (34.1% on validation), which is the follow-up capacity the report assumes.
 
-| Share flagged | Threshold | Flagged | Caught | False alarms | Recall | Precision | F1 | Follow-ups per catch |
-|---|---|---|---|---|---|---|---|---|
-| 5% | 0.665 | 995 | 339 | 656 | 0.149 | 0.341 | 0.207 | 2.9 |
-| 10% | 0.622 | 1,990 | 537 | 1,453 | 0.236 | 0.270 | 0.252 | 3.7 |
-| 15% | 0.593 | 2,985 | 720 | 2,265 | 0.316 | 0.241 | 0.274 | 4.1 |
-| 20% | 0.568 | 3,979 | 878 | 3,101 | 0.386 | 0.221 | 0.281 | 4.5 |
-| 25% | 0.541 | 4,974 | 1,034 | 3,940 | 0.455 | 0.208 | 0.285 | 4.8 |
-| 30% | 0.517 | 5,969 | 1,161 | 4,808 | 0.510 | 0.195 | 0.282 | 5.1 |
-| **34.1% (team, 0.5)** | **0.500** | **6,785** | **1,259** | **5,526** | **0.553** | **0.186** | **0.278** | **5.4** |
-| 40% | 0.477 | 7,958 | 1,376 | 6,582 | 0.605 | 0.173 | 0.269 | 5.8 |
-| 50% | 0.439 | 9,947 | 1,593 | 8,354 | 0.700 | 0.160 | 0.261 | 6.2 |
-
-0.5 corresponds to flagging about a third of discharges, which is the capacity the report assumes. F1 is nearly flat from 20% to 34% (0.278–0.285), so the choice is about follow-up capacity, not a sharp optimum.
-
-**Precision-recall curve (validation):** above the no-skill line (11.4%) at every recall; precision is above 30% only when fewer than about a fifth of readmissions are caught, and 18.6% at 0.5. PR-AUC 0.223, about twice the no-skill level.
-
-**No calibration.** With `class_weight="balanced"` the forest's mean score on validation is **44.6%**, against a real rate of **11.4%**. Calibrating would bring the scores down to about the real 11% on average, and 0.5 would then flag almost nobody; so the forest's scores rank patients but are not a real risk percentage, and the demo shows flag / no flag.
+**No calibration.** `class_weight="balanced"` pushes the forest's scores well above the real readmission rate (11.4%), so they rank patients but are not a real risk percentage; calibrating them would bring them down to about 11% on average, and 0.5 would then flag almost nobody. The demo therefore shows flag / no flag.
 
 **Saved model.** `main.py` refits the final model on **train + validation** as **one pipeline**: the learned preprocessing (`LearnedPreprocessor`, refitted on train + validation) followed by the forest with `RF_PARAMS` (Henrique's design, PR #26). It is saved on every run as a new versioned file, `models/model_vN.joblib` (not in Git). The saved pipeline takes rows of the clean table (before the learned steps) and needs 22 of its columns: the 20 inputs plus `time_in_hospital` and `number_outpatient`, which the learned steps use. It does **not** need `patient_nbr`, `race` or `gender`. Check: the loaded file gives exactly the same scores as the pipeline in memory, on every validation row.
 
@@ -480,22 +448,9 @@ In hospital terms: about 1 flagged patient in 5 is a real early readmission (vs 
 
 **Test set kept apart** (`config.RUN_FINAL_TEST = False`): until the team approved the model, the threshold and the checks, `main.py` did not score the test set.
 
-**Fairness at 0.5 (validation; `notebooks/random_forest_final.ipynb`, section 6).** `race` and `gender` are not inputs; results are checked by group, with 95% Wilson intervals for recall. Groups with fewer than 100 early readmissions are too small to conclude.
-
-| Group | Encounters | Readmissions | Readmission rate | % flagged | Recall (95% CI) | Precision |
-|---|---|---|---|---|---|---|
-| All | 19,894 | 2,275 | 11.4% | 34.1% | 55.3% (53.3–57.4) | 18.6% |
-| Caucasian | 14,856 | 1,714 | 11.5% | 34.3% | 55.6% (53.2–57.9) | 18.7% |
-| African American | 3,712 | 434 | 11.7% | 36.2% | 54.8% (50.1–59.5) | 17.7% |
-| Female | 10,676 | 1,248 | 11.7% | 36.5% | 59.7% (56.9–62.4) | 19.1% |
-| Male | 9,217 | 1,027 | 11.1% | 31.3% | 50.0% (47.0–53.1) | 17.8% |
-
-- **Race:** no clear gap where the groups are large enough: Caucasian and African American patients are flagged at similar rates and have about the same recall (overlapping intervals) and precision. Hispanic (45 readmissions), Other (38), Unknown (30) and Asian (14) are too small to conclude.
-- **Gender: a gap larger than chance.** Women and men have about the same readmission rate (11.7% vs 11.1%), but the model flags **36.5% of women vs 31.3% of men**, and catches **59.7% vs 50.0%** of their early readmissions; the recall intervals do not overlap. Precision is close (19.1% vs 17.8%). Gender is not an input, so the gap comes through other inputs; this describes a difference, not its cause. **Re-checked on the test set below: not confirmed.**
-
 ### Final test
 
-**Test set scored once on 6 Dec, after the team approved the model, the threshold and the checks; nothing was changed after.** `main.py` with `RUN_FINAL_TEST = True` saved `models/model_v4.joblib` (settings `RF_PARAMS`, refit on train + validation) and scored it on the 19,885 test discharges; `notebooks/random_forest_final.ipynb` (section 8) loads that file by name and reproduces the same numbers (asserted).
+**Test set scored once on 6 Dec, after the team approved the model and the threshold; nothing was changed after.** `main.py` with `RUN_FINAL_TEST = True` saved `models/model_v4.joblib` (settings `RF_PARAMS`, refit on train + validation) and scored it on the 19,885 test discharges;
 
 | Test, threshold 0.5 | Value |
 |---|---|
@@ -515,16 +470,3 @@ In hospital terms: about 1 flagged patient in 5 is a real early readmission (vs 
 | Test | 0.672 | 0.223 | 11.7% | 33.0% | 0.548 | 0.195 | 0.287 |
 
 The two are very close: the model generalises to patients it has never seen.
-
-**Fairness re-check on test** (same rules as on validation):
-
-| Group | Encounters | Readmissions | Readmission rate | % flagged | Recall (95% CI) | Precision |
-|---|---|---|---|---|---|---|
-| All | 19,885 | 2,332 | 11.7% | 33.0% | 54.8% (52.8–56.9) | 19.5% |
-| Caucasian | 14,795 | 1,751 | 11.8% | 33.6% | 54.1% (51.7–56.4) | 19.1% |
-| African American | 3,857 | 462 | 12.0% | 33.5% | 56.5% (51.9–60.9) | 20.2% |
-| Female | 10,646 | 1,233 | 11.6% | 34.2% | 54.7% (52.0–57.5) | 18.5% |
-| Male | 9,237 | 1,099 | 11.9% | 31.7% | 55.0% (52.0–57.9) | 20.7% |
-
-- **Race:** no clear gap where the groups are large enough, as on validation; Unknown (27), Hispanic (51), Other (22) and Asian (19 readmissions) are too small to conclude.
-- **Gender: the validation gap does not hold on test.** Recall is the same for women and men (54.7% vs 55.0%, overlapping intervals) and the gap in the share flagged is smaller (34.2% vs 31.7%, vs 36.5% vs 31.3% on validation). The validation gap was most likely chance or specific to that sample; it is reported as seen on validation and not confirmed on test.

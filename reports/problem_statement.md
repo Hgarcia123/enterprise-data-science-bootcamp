@@ -42,20 +42,13 @@ come back soon.
 - **In use, these patients are simply not scored.** This is a business rule applied before
   the model, not something the model decides.
 - The exclusion is a setting in the code (`drop_expired`), so the model can also be trained
-  with these patients kept and the two results compared.
-- **Compared on validation:** keeping them gives the same ranking (PR-AUC 0.224 vs 0.223) and
-  the kept model flags none of them anyway, so they stay excluded.
+  with these patients kept.
 
 ## 6. What the model is, and is not
 
 - It **estimates the risk** of an observed outcome: a recorded return within 30 days.
 - It does **not** show that extra follow-up *causes* fewer readmissions. Proving that would need an experiment.
 - Readmissions to hospitals outside the source records are not observed.
-- **Gender: a gap seen on validation, not confirmed on test.** Gender is not an input. On
-  validation the model flagged more women than men (36.5% vs 31.3%) and caught more of their
-  early readmissions (recall 59.7% vs 50.0%). On the test set, scored once, recall is the same
-  for both (54.7% vs 55.0%) and the gap in the share flagged is smaller (34.2% vs 31.7%). It is
-  reported as a result to keep monitoring in use, not as a property of the model.
 
 ## 7. How success is measured
 
@@ -99,7 +92,7 @@ caught**. On validation it scored ROC-AUC 0.665 and PR-AUC 0.223, so the model g
 - **Fairness:** `race` and `gender` are **not model inputs**. Neither is associated with
   early readmission on train (p = 0.033 and 0.46, above the Bonferroni cut-off), and both are
   sensitive. They stay in the data so that the model's results (e.g. the business metric and
-  PR-AUC) can be **checked by group** (results in [`data_audit.md`](data_audit.md), section 15).
+  PR-AUC) can be **checked by group**.
 
 ## 9. Deliverables
 
