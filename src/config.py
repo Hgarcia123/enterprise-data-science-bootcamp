@@ -62,7 +62,7 @@ RF_PARAMS = {
 }
 THRESHOLD = 0.5  # team decision, 6 Dec
 TUNE = False  # True re-runs the search; False uses RF_PARAMS
-RUN_FINAL_TEST = False  # the test set is scored once, at Step F6
+RUN_FINAL_TEST = True  # test scored once, 6 Dec, after team approval of PR 1
 
 # CATEGORIZE VARIABLES
 
