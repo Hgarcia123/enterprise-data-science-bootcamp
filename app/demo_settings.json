@@ -1,0 +1,527 @@
+{
+ "built_from": "train and validation CSVs written by main.py (never the test set)",
+ "model_inputs": [
+  "number_emergency",
+  "number_inpatient",
+  "num_medications",
+  "num_procedures",
+  "num_lab_procedures",
+  "n_meds_taken",
+  "age",
+  "metformin",
+  "insulin",
+  "discharge_disposition_name",
+  "medical_specialty",
+  "diag_1_group",
+  "diag_2_group",
+  "diag_3_group",
+  "payer_code",
+  "admission_source_name",
+  "admission_type_name",
+  "A1Cresult",
+  "max_glu_serum",
+  "change"
+ ],
+ "required_columns": [
+  "number_emergency",
+  "number_inpatient",
+  "num_medications",
+  "num_procedures",
+  "num_lab_procedures",
+  "n_meds_taken",
+  "age",
+  "metformin",
+  "insulin",
+  "discharge_disposition_name",
+  "medical_specialty",
+  "diag_1_group",
+  "diag_2_group",
+  "diag_3_group",
+  "payer_code",
+  "admission_source_name",
+  "admission_type_name",
+  "A1Cresult",
+  "max_glu_serum",
+  "change",
+  "number_outpatient",
+  "time_in_hospital"
+ ],
+ "inputs": {
+  "number_emergency": {
+   "kind": "number",
+   "min": 0.0,
+   "max": 3.0,
+   "default": 0.0,
+   "integer": true,
+   "model_input": true
+  },
+  "number_inpatient": {
+   "kind": "number",
+   "min": 0.0,
+   "max": 6.0,
+   "default": 0.0,
+   "integer": true,
+   "model_input": true
+  },
+  "num_medications": {
+   "kind": "number",
+   "min": 1.0,
+   "max": 43.0,
+   "default": 15.0,
+   "integer": true,
+   "model_input": true
+  },
+  "num_procedures": {
+   "kind": "number",
+   "min": 0.0,
+   "max": 6.0,
+   "default": 1.0,
+   "integer": true,
+   "model_input": true
+  },
+  "num_lab_procedures": {
+   "kind": "number",
+   "min": 1.0,
+   "max": 84.0,
+   "default": 44.0,
+   "integer": true,
+   "model_input": true
+  },
+  "n_meds_taken": {
+   "kind": "number",
+   "min": 0.0,
+   "max": 6.0,
+   "default": 1.0,
+   "integer": true,
+   "model_input": true
+  },
+  "age": {
+   "kind": "age",
+   "choices": [
+    [
+     "[0-10)",
+     0
+    ],
+    [
+     "[10-20)",
+     1
+    ],
+    [
+     "[20-30)",
+     2
+    ],
+    [
+     "[30-40)",
+     3
+    ],
+    [
+     "[40-50)",
+     4
+    ],
+    [
+     "[50-60)",
+     5
+    ],
+    [
+     "[60-70)",
+     6
+    ],
+    [
+     "[70-80)",
+     7
+    ],
+    [
+     "[80-90)",
+     8
+    ],
+    [
+     "[90-100)",
+     9
+    ]
+   ],
+   "default": 6,
+   "model_input": true
+  },
+  "metformin": {
+   "kind": "category",
+   "choices": [
+    "No",
+    "Steady",
+    "Up",
+    "Down"
+   ],
+   "default": "No",
+   "model_input": true
+  },
+  "insulin": {
+   "kind": "category",
+   "choices": [
+    "No",
+    "Steady",
+    "Down",
+    "Up"
+   ],
+   "default": "No",
+   "model_input": true
+  },
+  "discharge_disposition_name": {
+   "kind": "category",
+   "choices": [
+    "Discharged to home",
+    "Discharged/transferred to SNF",
+    "Discharged/transferred to home with home health service",
+    "Discharged to another health institution",
+    "Unknown",
+    "Left AMA",
+    "Others"
+   ],
+   "default": "Discharged to home",
+   "model_input": true
+  },
+  "medical_specialty": {
+   "kind": "category",
+   "choices": [
+    "Unknown",
+    "InternalMedicine",
+    "Other",
+    "Emergency/Trauma",
+    "Family/GeneralPractice",
+    "Cardiology",
+    "Surgery-General",
+    "Nephrology",
+    "Orthopedics",
+    "Orthopedics-Reconstructive",
+    "Radiologist"
+   ],
+   "default": "Unknown",
+   "model_input": true
+  },
+  "diag_1_group": {
+   "kind": "category",
+   "choices": [
+    "Circulatory",
+    "Other",
+    "Respiratory",
+    "Digestive",
+    "Diabetes",
+    "Injury",
+    "Genitourinary",
+    "Musculoskeletal",
+    "Neoplasms",
+    "Missing"
+   ],
+   "default": "Circulatory",
+   "model_input": true
+  },
+  "diag_2_group": {
+   "kind": "category",
+   "choices": [
+    "Circulatory",
+    "Other",
+    "Diabetes",
+    "Respiratory",
+    "Genitourinary",
+    "Digestive",
+    "Injury",
+    "Neoplasms",
+    "Musculoskeletal",
+    "Missing"
+   ],
+   "default": "Circulatory",
+   "model_input": true
+  },
+  "diag_3_group": {
+   "kind": "category",
+   "choices": [
+    "Circulatory",
+    "Other",
+    "Diabetes",
+    "Respiratory",
+    "Genitourinary",
+    "Digestive",
+    "Injury",
+    "Musculoskeletal",
+    "Neoplasms",
+    "Missing"
+   ],
+   "default": "Circulatory",
+   "model_input": true
+  },
+  "payer_code": {
+   "kind": "category",
+   "choices": [
+    "Unknown",
+    "MC",
+    "HM",
+    "SP",
+    "BC",
+    "MD",
+    "CP",
+    "UN",
+    "CM",
+    "Other",
+    "OG"
+   ],
+   "default": "Unknown",
+   "model_input": true
+  },
+  "admission_source_name": {
+   "kind": "category",
+   "choices": [
+    "Emergency Room",
+    "Physician Referral",
+    "Unknown",
+    "Transfer from a healthcare facility",
+    "Clinic Referral",
+    "Others"
+   ],
+   "default": "Emergency Room",
+   "model_input": true
+  },
+  "admission_type_name": {
+   "kind": "category",
+   "choices": [
+    "Emergency",
+    "Elective",
+    "Urgent",
+    "Unknown",
+    "Others"
+   ],
+   "default": "Emergency",
+   "model_input": true
+  },
+  "A1Cresult": {
+   "kind": "category",
+   "choices": [
+    "Not measured",
+    ">8",
+    "Norm",
+    ">7"
+   ],
+   "default": "Not measured",
+   "model_input": true
+  },
+  "max_glu_serum": {
+   "kind": "category",
+   "choices": [
+    "Not measured",
+    "Norm",
+    ">200",
+    ">300"
+   ],
+   "default": "Not measured",
+   "model_input": true
+  },
+  "change": {
+   "kind": "category",
+   "choices": [
+    0,
+    1
+   ],
+   "default": 0,
+   "model_input": true
+  },
+  "number_outpatient": {
+   "kind": "number",
+   "min": 0.0,
+   "max": 5.0,
+   "default": 0.0,
+   "integer": true,
+   "model_input": false
+  },
+  "time_in_hospital": {
+   "kind": "number",
+   "min": 1.0,
+   "max": 14.0,
+   "default": 4.0,
+   "integer": true,
+   "model_input": false
+  }
+ },
+ "validation_score_percentiles": [
+  0.078469,
+  0.206952,
+  0.222895,
+  0.238456,
+  0.250084,
+  0.258212,
+  0.266589,
+  0.273801,
+  0.279565,
+  0.28544,
+  0.291103,
+  0.295716,
+  0.301331,
+  0.306406,
+  0.311084,
+  0.315799,
+  0.319939,
+  0.323423,
+  0.32681,
+  0.330083,
+  0.33327,
+  0.336568,
+  0.339761,
+  0.343177,
+  0.346568,
+  0.349785,
+  0.352959,
+  0.356246,
+  0.359048,
+  0.361923,
+  0.364702,
+  0.367635,
+  0.370337,
+  0.373538,
+  0.376789,
+  0.38013,
+  0.383398,
+  0.387206,
+  0.391026,
+  0.3951,
+  0.399274,
+  0.403679,
+  0.408107,
+  0.41265,
+  0.417626,
+  0.421864,
+  0.426928,
+  0.431392,
+  0.435162,
+  0.439035,
+  0.442341,
+  0.445982,
+  0.44947,
+  0.453114,
+  0.456703,
+  0.459806,
+  0.462788,
+  0.466334,
+  0.46971,
+  0.472712,
+  0.476088,
+  0.479067,
+  0.48249,
+  0.485665,
+  0.489369,
+  0.492627,
+  0.495606,
+  0.499189,
+  0.503612,
+  0.507208,
+  0.511436,
+  0.515903,
+  0.520679,
+  0.525373,
+  0.530952,
+  0.537041,
+  0.54292,
+  0.548667,
+  0.554619,
+  0.560158,
+  0.566107,
+  0.57197,
+  0.577744,
+  0.584127,
+  0.590867,
+  0.598794,
+  0.604783,
+  0.611047,
+  0.616723,
+  0.622764,
+  0.628988,
+  0.63621,
+  0.644373,
+  0.653777,
+  0.663648,
+  0.677154,
+  0.69447,
+  0.716457,
+  0.753209,
+  0.805219,
+  0.938997
+ ],
+ "examples": [
+  {
+   "label": "Low score",
+   "values": {
+    "number_emergency": 0,
+    "number_inpatient": 0,
+    "num_medications": 30,
+    "num_procedures": 2,
+    "num_lab_procedures": 48,
+    "n_meds_taken": 0,
+    "age": 7,
+    "metformin": "No",
+    "insulin": "No",
+    "discharge_disposition_name": "Discharged to home",
+    "medical_specialty": "Unknown",
+    "diag_1_group": "Musculoskeletal",
+    "diag_2_group": "Diabetes",
+    "diag_3_group": "Other",
+    "payer_code": "Unknown",
+    "admission_source_name": "Unknown",
+    "admission_type_name": "Unknown",
+    "A1Cresult": "Not measured",
+    "max_glu_serum": "Not measured",
+    "change": 0,
+    "number_outpatient": 0,
+    "time_in_hospital": 5
+   }
+  },
+  {
+   "label": "Middle score",
+   "values": {
+    "number_emergency": 0,
+    "number_inpatient": 0,
+    "num_medications": 13,
+    "num_procedures": 0,
+    "num_lab_procedures": 38,
+    "n_meds_taken": 0,
+    "age": 7,
+    "metformin": "No",
+    "insulin": "No",
+    "discharge_disposition_name": "Discharged/transferred to home with home health service",
+    "medical_specialty": "InternalMedicine",
+    "diag_1_group": "Respiratory",
+    "diag_2_group": "Circulatory",
+    "diag_3_group": "Respiratory",
+    "payer_code": "Unknown",
+    "admission_source_name": "Emergency Room",
+    "admission_type_name": "Emergency",
+    "A1Cresult": "Not measured",
+    "max_glu_serum": "Not measured",
+    "change": 0,
+    "number_outpatient": 0,
+    "time_in_hospital": 4
+   }
+  },
+  {
+   "label": "High score",
+   "values": {
+    "number_emergency": 0,
+    "number_inpatient": 1,
+    "num_medications": 9,
+    "num_procedures": 0,
+    "num_lab_procedures": 10,
+    "n_meds_taken": 1,
+    "age": 6,
+    "metformin": "No",
+    "insulin": "No",
+    "discharge_disposition_name": "Discharged to another health institution",
+    "medical_specialty": "Emergency/Trauma",
+    "diag_1_group": "Circulatory",
+    "diag_2_group": "Other",
+    "diag_3_group": "Diabetes",
+    "payer_code": "MC",
+    "admission_source_name": "Emergency Room",
+    "admission_type_name": "Emergency",
+    "A1Cresult": "Not measured",
+    "max_glu_serum": "Not measured",
+    "change": 0,
+    "number_outpatient": 0,
+    "time_in_hospital": 3
+   }
+  }
+ ]
+}
