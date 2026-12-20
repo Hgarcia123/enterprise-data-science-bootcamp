@@ -1,5 +1,6 @@
 {
  "built_from": "train and validation CSVs written by main.py (never the test set)",
+ "model_file": "model_v4.joblib",
  "model_inputs": [
   "number_emergency",
   "number_inpatient",
@@ -470,30 +471,30 @@
    }
   },
   {
-   "label": "Middle score",
+   "label": "Borderline",
    "values": {
     "number_emergency": 0,
     "number_inpatient": 0,
-    "num_medications": 13,
+    "num_medications": 8,
     "num_procedures": 0,
-    "num_lab_procedures": 38,
-    "n_meds_taken": 0,
-    "age": 7,
+    "num_lab_procedures": 51,
+    "n_meds_taken": 2,
+    "age": 6,
     "metformin": "No",
-    "insulin": "No",
-    "discharge_disposition_name": "Discharged/transferred to home with home health service",
-    "medical_specialty": "InternalMedicine",
-    "diag_1_group": "Respiratory",
+    "insulin": "Steady",
+    "discharge_disposition_name": "Discharged/transferred to SNF",
+    "medical_specialty": "Unknown",
+    "diag_1_group": "Musculoskeletal",
     "diag_2_group": "Circulatory",
-    "diag_3_group": "Respiratory",
-    "payer_code": "Unknown",
+    "diag_3_group": "Other",
+    "payer_code": "CM",
     "admission_source_name": "Emergency Room",
     "admission_type_name": "Emergency",
     "A1Cresult": "Not measured",
     "max_glu_serum": "Not measured",
-    "change": 0,
+    "change": 1,
     "number_outpatient": 0,
-    "time_in_hospital": 4
+    "time_in_hospital": 1
    }
   },
   {

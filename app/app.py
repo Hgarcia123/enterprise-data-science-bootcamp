@@ -4,24 +4,33 @@ Run from the project folder:
 
     python -m app.app
 
-then open http://127.0.0.1:7860. The model is the latest saved `models/model_vN.joblib`
-(written by `main.py`); the input choices, the percentiles and the example discharges come from
-`app/demo_settings.json` (see `app/build_demo_settings.py`).
+then open http://127.0.0.1:7860. The model is pinned to `models/<DEMO_MODEL_FILE>` (the tested
+forest, written by `main.py`); the input choices, the percentiles and the example discharges come
+from `app/demo_settings.json` (see `app/build_demo_settings.py`).
 """
 
 import json
-import re
 from pathlib import Path
 
 import gradio as gr
+import joblib
 import numpy as np
 import pandas as pd
 
 from src import config
-from src.modeling.predict import load_latest_model, predict
+from src.modeling.predict import predict
 
+DEMO_MODEL_FILE = "model_v4.joblib"  # the tested forest; pinned so a new main.py run can't change the demo
 SETTINGS = json.loads((Path(__file__).resolve().parent / "demo_settings.json").read_text(encoding="utf-8"))
-MODEL = load_latest_model()
+assert SETTINGS["model_file"] == DEMO_MODEL_FILE, "demo_settings.json was built with another model"
+
+
+def load_demo_model():
+    """Load the pinned demo model, models/<DEMO_MODEL_FILE>, with joblib."""
+    return joblib.load(config.MODEL_FILE.parent / DEMO_MODEL_FILE)
+
+
+MODEL = load_demo_model()
 PERCENTILES = np.array(SETTINGS["validation_score_percentiles"])
 
 GROUPS = {
@@ -62,14 +71,6 @@ LABELS = {
     "A1Cresult": "HbA1c result",
     "max_glu_serum": "Max glucose serum",
 }
-
-
-def model_file_name():
-    """Name of the saved model file the app uses: the highest N in models/model_vN.joblib."""
-    stem, suffix = config.MODEL_FILE.stem, config.MODEL_FILE.suffix
-    pattern = re.compile(rf"{stem}_v(\d+){re.escape(suffix)}")
-    names = [p.name for p in config.MODEL_FILE.parent.glob(f"{stem}_v*{suffix}") if pattern.fullmatch(p.name)]
-    return max(names, key=lambda name: int(pattern.fullmatch(name).group(1)))
 
 
 def ordered_columns():
@@ -163,7 +164,7 @@ def build_app():
         predict_button.click(score_discharge, inputs=inputs, outputs=output, api_name="predict")
 
         gr.Markdown(
-            f"---\nModel: `{model_file_name()}` (random forest) · threshold {config.THRESHOLD} · "
+            f"---\nModel: `{DEMO_MODEL_FILE}` (random forest) · threshold {config.THRESHOLD} · "
             "**decision support, not a diagnosis.**"
         )
     return demo

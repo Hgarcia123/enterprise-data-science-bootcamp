@@ -1,6 +1,6 @@
 """Build app/demo_settings.json for the Gradio demo, from the train and validation CSVs only.
 
-Run once, after `python main.py` has written the CSVs and saved a model:
+Run once, after `python main.py` has written the CSVs and saved the demo model (DEMO_MODEL_FILE):
 
     python -m app.build_demo_settings
 
@@ -10,13 +10,15 @@ The test set is never read. The file holds no encounter or patient ids, and no r
 import json
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 
 from src import config
-from src.modeling.predict import load_latest_model, predict
+from src.modeling.predict import predict
 from src.preprocessing import UTILIZATION_INPUT_COLS
 
+DEMO_MODEL_FILE = "model_v4.joblib"  # the tested forest; pinned so a new main.py run can't change the demo
 SETTINGS_FILE = Path(__file__).resolve().parent / "demo_settings.json"
 AGE_BANDS = [f"[{10 * i}-{10 * (i + 1)})" for i in range(10)]  # age codes 0-9
 NEVER_IN_APP = {"patient_nbr", "race", "gender"}
@@ -71,9 +73,14 @@ def input_settings(X, needed, inputs):
     return settings
 
 
+def load_demo_model():
+    """Load the pinned demo model, models/<DEMO_MODEL_FILE>, with joblib."""
+    return joblib.load(config.MODEL_FILE.parent / DEMO_MODEL_FILE)
+
+
 def build():
     """Write demo_settings.json: input settings, validation score percentiles, 3 examples."""
-    model = load_latest_model()
+    model = load_demo_model()
     inputs, needed = required_columns(model)
 
     X_train = read(config.CLEAN_CSV)
@@ -85,14 +92,19 @@ def build():
     percentiles = np.percentile(scores, np.arange(101)).round(6).tolist()
 
     examples = []
-    for label, q in [("Low score", 0.05), ("Middle score", 0.50), ("High score", 0.95)]:
-        target = scores.quantile(q)
+    targets = [
+        ("Low score", scores.quantile(0.05)),
+        ("Borderline", config.THRESHOLD),  # the discharge whose score is closest to the threshold
+        ("High score", scores.quantile(0.95)),
+    ]
+    for label, target in targets:
         idx = (scores - target).abs().idxmin()
         row = {col: (v.item() if hasattr(v, "item") else v) for col, v in val_rows.loc[idx].items()}
         examples.append({"label": label, "values": row})
 
     settings = {
         "built_from": "train and validation CSVs written by main.py (never the test set)",
+        "model_file": DEMO_MODEL_FILE,
         "model_inputs": inputs,
         "required_columns": needed,
         "inputs": input_settings(X_both, needed, inputs),
