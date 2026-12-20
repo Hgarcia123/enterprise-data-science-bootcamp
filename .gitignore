@@ -254,3 +254,6 @@ models/*
 .DS_Store
 
 # Stage 5 of the class: you add one line here yourself.
+
+# Hugging Face Space build folder (uploaded with hf upload, not in Git)
+space/

@@ -82,6 +82,15 @@ python -m pip install -r requirements.txt
 
 The test set is used once, for the final model only.
 
+## Demo
+
+Live demo (Hugging Face Space): https://huggingface.co/spaces/paulojorge97/diabetes-readmission-demo
+
+Enter a discharge and the app says whether the final random forest (`models/model_v4.joblib`,
+threshold 0.5) flags it for follow-up, and how its score ranks among validation discharges.
+Decision support, not a diagnosis. To run it locally: `python -m app.app`, then open
+http://127.0.0.1:7860.
+
 ## Team
 
 Henrique Garcia, Paulo Tavares, Sofia Cardoso.
